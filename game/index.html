@@ -48,6 +48,22 @@
   .stat .k { font-size: 11px; letter-spacing: 1.5px; color: #8ea3d9; text-transform: uppercase; }
   #quest { font-size: 16px; font-weight: 700; color: #ffe9a8; text-align: center; min-height: 22px; }
   #stage { position: relative; width: 100%; max-width: 920px; }
+  #minimapWrap {
+    position: absolute; top: 10px; right: 10px; z-index: 5;
+    background: rgba(5, 9, 22, .88); border: 1px solid #3a5094;
+    border-radius: 10px; padding: 6px 7px 5px; pointer-events: none;
+    box-shadow: 0 6px 18px rgba(0,0,0,.5);
+  }
+  #minimapWrap .mm-label {
+    font-size: 9.5px; letter-spacing: 1.4px; color: #8ea3d9;
+    text-transform: uppercase; text-align: center; margin-bottom: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  canvas#minimap { display: block; border-radius: 4px; background: #04060f; }
+  @media (max-width: 720px) {
+    #minimapWrap { top: 6px; right: 6px; padding: 4px 5px 3px; }
+    #minimapWrap .mm-label { font-size: 8.5px; margin-bottom: 3px; }
+  }
   canvas#cv {
     display: block; width: 100%; height: auto;
     border: 2px solid #3a5094; border-radius: 12px;
@@ -121,6 +137,10 @@
 
 <div id="stage">
   <canvas id="cv" width="920" height="620"></canvas>
+  <div id="minimapWrap" aria-label="Exploration minimap">
+    <div class="mm-label" id="mmLabel">Explored 0%</div>
+    <canvas id="minimap" width="172" height="124"></canvas>
+  </div>
   <div id="overlay">
     <h2 id="ovTitle">You Escaped!</h2>
     <p id="ovText"></p>
@@ -138,7 +158,8 @@
 
 <p class="keys">
   <span class="kb">Move with <kbd>&#8592;</kbd><kbd>&#8593;</kbd><kbd>&#8595;</kbd><kbd>&#8594;</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> &nbsp; <kbd>H</kbd> hint &nbsp; <kbd>F</kbd> fog &nbsp; <kbd>N</kbd> new &nbsp; <kbd>R</kbd> restart &nbsp; <kbd>P</kbd>/<kbd>Space</kbd> pause &nbsp; <kbd>M</kbd> mute<br></span>
-  Swipe on the maze or use the D-pad on touch screens. The exit stays locked until you carry the golden key. Gems are worth bonus score.
+  Swipe on the maze or use the D-pad on touch screens. The exit stays locked until you carry the golden key. Gems are worth bonus score.<br>
+  The minimap (top-right) fills in as you explore: bright cells are visited, dim cells are seen nearby, and the key (gold) and exit (green) appear once discovered.
 </p>
 
 <script>
@@ -146,7 +167,8 @@
 /* ================= Lumen Maze =================
    Single-file offline maze game: canvas 2D, vanilla JS.
    Three procedural generators, four difficulties, a golden-key quest,
-   collectible gems, BFS hints, fog of war, pause, and synthesized audio. */
+   collectible gems, BFS hints, fog of war, pause, synthesized audio,
+   and an exploration minimap that fills in as you play. */
 
 // ---------- constants ----------
 var WALL_N = 1, WALL_E = 2, WALL_S = 4, WALL_W = 8;
@@ -184,6 +206,9 @@ var selDiff = document.getElementById("selDiff");
 var selGen = document.getElementById("selGen");
 var btnPause = document.getElementById("btnPause");
 var btnSound = document.getElementById("btnSound");
+var mmCanvas = document.getElementById("minimap");
+var mmCtx = mmCanvas.getContext("2d");
+var mmLabel = document.getElementById("mmLabel");
 
 // ---------- helpers ----------
 function randInt(n) { return Math.floor(Math.random() * n); }
@@ -400,6 +425,97 @@ var hintPath = null, hintUntil = 0;
 var particles = [], trail = [];
 var cellSize = 24, offX = 0, offY = 0;
 var nowMs = 0;
+// Exploration minimap state: 0 = unknown, 1 = seen (adjacent), 2 = visited.
+var explored = null;
+var exploredCount = 0;
+var mmCell = 4;
+
+function resetExplored() {
+  explored = new Array(W * H).fill(0);
+  exploredCount = 0;
+  markExplored(start.x, start.y);
+}
+function markExplored(cx, cy) {
+  if (!explored || !inBounds(cx, cy)) return;
+  var ci = idx(cx, cy);
+  if (explored[ci] === 0) exploredCount++;
+  explored[ci] = 2;
+  for (var i = 0; i < 4; i++) {
+    var nx = cx + DIRS[i].dx, ny = cy + DIRS[i].dy;
+    if (!inBounds(nx, ny)) continue;
+    var ni = idx(nx, ny);
+    if (explored[ni] === 0) { explored[ni] = 1; exploredCount++; }
+  }
+  if (mmLabel && W * H > 0) {
+    mmLabel.textContent = "Explored " + Math.round(exploredCount * 100 / (W * H)) + "%";
+  }
+}
+function resizeMinimap() {
+  var maxW = 172, maxH = 124;
+  mmCell = Math.max(2, Math.floor(Math.min(maxW / W, maxH / H)));
+  mmCanvas.width = mmCell * W;
+  mmCanvas.height = mmCell * H;
+}
+function drawMinimap() {
+  if (!explored || !walls) return;
+  var mw = mmCanvas.width, mh = mmCanvas.height;
+  mmCtx.clearRect(0, 0, mw, mh);
+  mmCtx.fillStyle = "#04060f";
+  mmCtx.fillRect(0, 0, mw, mh);
+  var x, y, v;
+  // explored floor
+  for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+    v = explored[idx(x, y)];
+    if (v === 0) continue;
+    mmCtx.fillStyle = v === 2 ? "#2b4a9e" : "#16264e";
+    mmCtx.fillRect(x * mmCell, y * mmCell, mmCell, mmCell);
+  }
+  // walls of explored cells only
+  mmCtx.strokeStyle = "#7d9bf0";
+  mmCtx.lineWidth = 1;
+  mmCtx.beginPath();
+  for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+    if (explored[idx(x, y)] === 0) continue;
+    var x0 = x * mmCell, y0 = y * mmCell, x1 = x0 + mmCell, y1 = y0 + mmCell;
+    var m = walls[y][x];
+    if (m & WALL_N) { mmCtx.moveTo(x0, y0 + 0.5); mmCtx.lineTo(x1, y0 + 0.5); }
+    if (m & WALL_W) { mmCtx.moveTo(x0 + 0.5, y0); mmCtx.lineTo(x0 + 0.5, y1); }
+    if (x === W - 1 && (m & WALL_E)) { mmCtx.moveTo(x1 - 0.5, y0); mmCtx.lineTo(x1 - 0.5, y1); }
+    if (y === H - 1 && (m & WALL_S)) { mmCtx.moveTo(x0, y1 - 0.5); mmCtx.lineTo(x1, y1 - 0.5); }
+  }
+  mmCtx.stroke();
+  var dot = Math.max(2, mmCell * 0.62);
+  // gems (once their cell is explored)
+  mmCtx.fillStyle = "#4de8ff";
+  for (var gi = 0; gi < gems.length; gi++) {
+    if (gems[gi].taken) continue;
+    if (explored[idx(gems[gi].x, gems[gi].y)] === 0) continue;
+    mmCtx.fillRect((gems[gi].x + 0.5) * mmCell - dot / 2, (gems[gi].y + 0.5) * mmCell - dot / 2, dot, dot);
+  }
+  // key marker (once explored)
+  if (!hasKey && explored[idx(keyCell.x, keyCell.y)] > 0) {
+    mmCtx.fillStyle = "#ffd94d";
+    mmCtx.beginPath();
+    mmCtx.arc((keyCell.x + 0.5) * mmCell, (keyCell.y + 0.5) * mmCell, Math.max(2, mmCell * 0.42), 0, Math.PI * 2);
+    mmCtx.fill();
+  }
+  // exit marker (once explored)
+  if (explored[idx(exitCell.x, exitCell.y)] > 0) {
+    mmCtx.fillStyle = hasKey ? "#7df0c8" : "#ff7d9c";
+    mmCtx.beginPath();
+    mmCtx.arc((exitCell.x + 0.5) * mmCell, (exitCell.y + 0.5) * mmCell, Math.max(2, mmCell * 0.42), 0, Math.PI * 2);
+    mmCtx.fill();
+  }
+  // player (smooth position)
+  var pr = Math.max(2, mmCell * 0.44) * (1 + Math.sin(nowMs / 260) * 0.12);
+  mmCtx.fillStyle = "#fff3c4";
+  mmCtx.strokeStyle = "#f0a832";
+  mmCtx.lineWidth = 1;
+  mmCtx.beginPath();
+  mmCtx.arc((px + 0.5) * mmCell, (py + 0.5) * mmCell, pr, 0, Math.PI * 2);
+  mmCtx.fill();
+  mmCtx.stroke();
+}
 
 function currentElapsed() {
   if (won) return finalMs;
@@ -420,6 +536,7 @@ function layout() {
   cv.height = cellSize * H + 16;
   offX = 8; offY = 8;
   fogCanvas.width = cv.width; fogCanvas.height = cv.height;
+  resizeMinimap();
 }
 function cellCenter(x, y) {
   return { x: offX + (x + 0.5) * cellSize, y: offY + (y + 0.5) * cellSize };
@@ -451,6 +568,7 @@ function resetRun() {
   elapsedBeforePause = 0; timerRunning = false; finalMs = 0;
   hintPath = null; hintUntil = 0;
   particles = []; trail = [];
+  resetExplored();
   for (var i = 0; i < gems.length; i++) gems[i].taken = false;
   overlay.classList.remove("show");
   btnPause.textContent = "Pause (P)";
@@ -542,6 +660,7 @@ function stepLogic(dtMs) {
   updateHud();
 }
 function onArrive(x, y) {
+  markExplored(x, y);
   trail.push({ x: x, y: y, t: nowMs });
   if (trail.length > 40) trail.shift();
   for (var i = 0; i < gems.length; i++) {
@@ -853,6 +972,8 @@ function draw() {
     ctx.fillStyle = "#c9d8ff";
     ctx.fillText("Press P or Space to resume", cv.width / 2, cv.height / 2 + cellSize * 0.9);
   }
+
+  drawMinimap();
 }
 
 // ---------- main loop ----------
@@ -944,6 +1065,7 @@ function demoAdvance(fraction, extraMs) {
   nowMs = performance.now();
   for (var i = 1; i <= n; i++) {
     player = { x: path[i].x, y: path[i].y };
+    markExplored(player.x, player.y);
     steps++;
     trail.push({ x: player.x, y: player.y, t: nowMs - (n - i) * 220 });
     for (var g = 0; g < gems.length; g++) {

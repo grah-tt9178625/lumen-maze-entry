@@ -6,6 +6,12 @@ A complete maze game in a **single HTML file** (`game/index.html`). No
 server, no build step, no dependencies, no network — open the file in a
 browser and play. Works fully offline, on desktop and mobile.
 
+[![make.fun competition](https://make.fun/badge/best-maze-game-20261212-1200.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
+[![make.fun rank](https://make.fun/badge/best-maze-game-20261212-1200/grah-tt9178625/lumen-maze-entry/rank.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
+[![make.fun reward](https://make.fun/badge/best-maze-game-20261212-1200/grah-tt9178625/lumen-maze-entry/reward.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
+
+This game is an entry in the [make.fun best-maze-game bounty](https://make.fun/bounty/best-maze-game-20261212-1200); the source lives at https://github.com/grah-tt9178625/lumen-maze-entry.
+
 ![Gameplay with hint path](screenshots/01-gameplay-hint.jpg)
 
 ## How to play
@@ -49,6 +55,12 @@ browser and play. Works fully offline, on desktop and mobile.
   to your current objective.
 - **Fog of war mode** with a soft light radius and an objective arrow,
   for memory-based runs.
+- **Exploration minimap** (top-right of the maze) that fills in as you
+  play: visited cells render bright, adjacent seen cells dim, and
+  unexplored areas stay dark. It shows the walls of explored cells,
+  your position, and the key, exit, and gem markers once their cells
+  have been discovered, plus an explored-percentage readout. It resets
+  on a new maze or restart.
 - **Pause / resume** (`P`, `Space`, or the Pause button) that freezes
   both movement and the timer, so a run can be interrupted without
   penalty.
