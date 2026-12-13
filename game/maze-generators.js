@@ -1,366 +1,502 @@
-// LUMEN MAZE — Procedural World & Biome Engine (generators half).
-// Pure maze mathematics: seeded randomness, three maze generators,
-// breadth-first pathfinding and placement helpers. No DOM, no rendering:
-// the same file runs in the browser and under Node for the self-test.
+// LUMEN MAZE — Procedural World & Biome Engine (maze generation half).
+// Pure maze mathematics: seeded random numbers, three maze generators,
+// breadth-first pathfinding, and entity placement. No DOM, no rendering:
+// maze-game.js owns the rules and maze-render.js owns the pixels, so this
+// file can be exercised headlessly by the 240-maze self-test.
+
 (function (global) {
   'use strict';
 
-  // ------------------------------------------------------------------
-  // Seeded randomness (mulberry32): one integer seed rebuilds a maze.
-  // ------------------------------------------------------------------
-  function createSeededRandom(seed) {
-    let state = (seed >>> 0) || 0x9e3779b9;
-    return function nextRandom() {
-      state = (state + 0x6d2b79f5) >>> 0;
-      let t = state;
+  // Wall bit flags stored per cell in a Uint8Array.
+  var WALL_N = 1;
+  var WALL_E = 2;
+  var WALL_S = 4;
+  var WALL_W = 8;
+
+  var DIRS = [
+    { dx: 0, dy: -1, wall: WALL_N, opposite: WALL_S, name: 'north' },
+    { dx: 1, dy: 0, wall: WALL_E, opposite: WALL_W, name: 'east' },
+    { dx: 0, dy: 1, wall: WALL_S, opposite: WALL_N, name: 'south' },
+    { dx: -1, dy: 0, wall: WALL_W, opposite: WALL_E, name: 'west' }
+  ];
+
+  // Deterministic 32-bit PRNG (mulberry32). Same seed, same maze, on every
+  // machine — the Daily Seed and the demo scenes both rely on that.
+  function makeRng(seed) {
+    var state = (seed >>> 0) || 1;
+    return function next() {
+      state = (state + 0x6D2B79F5) >>> 0;
+      var t = state;
       t = Math.imul(t ^ (t >>> 15), t | 1);
       t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
 
-  function randomInt(random, bound) {
-    return Math.floor(random() * bound);
+  function rngInt(rng, bound) {
+    return Math.floor(rng() * bound);
   }
 
-  function shuffled(random, list) {
-    const copy = list.slice();
-    for (let i = copy.length - 1; i > 0; i--) {
-      const j = randomInt(random, i + 1);
-      const tmp = copy[i];
-      copy[i] = copy[j];
-      copy[j] = tmp;
+  function shuffle(rng, list) {
+    for (var i = list.length - 1; i > 0; i--) {
+      var j = rngInt(rng, i + 1);
+      var tmp = list[i];
+      list[i] = list[j];
+      list[j] = tmp;
     }
-    return copy;
+    return list;
   }
 
-  // ------------------------------------------------------------------
-  // Grid model. A cell knows its four walls; carving removes the wall
-  // on both sides so movement checks stay symmetric.
-  // Directions: 0 north, 1 east, 2 south, 3 west.
-  // ------------------------------------------------------------------
-  const DIRECTIONS = [
-    { dx: 0, dy: -1, wall: 'n', opposite: 's' },
-    { dx: 1, dy: 0, wall: 'e', opposite: 'w' },
-    { dx: 0, dy: 1, wall: 's', opposite: 'n' },
-    { dx: -1, dy: 0, wall: 'w', opposite: 'e' }
-  ];
-
-  function createCellGrid(cols, rows) {
-    const cells = [];
-    for (let y = 0; y < rows; y++) {
-      const row = [];
-      for (let x = 0; x < cols; x++) {
-        row.push({ x: x, y: y, walls: { n: true, e: true, s: true, w: true }, seen: false });
-      }
-      cells.push(row);
-    }
-    return cells;
+  function cellIndex(cols, x, y) {
+    return y * cols + x;
   }
 
-  function insideGrid(cols, rows, x, y) {
+  function inBounds(cols, rows, x, y) {
     return x >= 0 && y >= 0 && x < cols && y < rows;
   }
 
-  function carvePassage(cells, cols, rows, x, y, dirIndex) {
-    const dir = DIRECTIONS[dirIndex];
-    const nx = x + dir.dx;
-    const ny = y + dir.dy;
-    if (!insideGrid(cols, rows, nx, ny)) return false;
-    cells[y][x].walls[dir.wall] = false;
-    cells[ny][nx].walls[dir.opposite] = false;
+  function blankMaze(cols, rows) {
+    var walls = new Uint8Array(cols * rows);
+    for (var i = 0; i < walls.length; i++) walls[i] = 15;
+    return { cols: cols, rows: rows, walls: walls };
+  }
+
+  function carve(maze, x, y, dir) {
+    var nx = x + dir.dx;
+    var ny = y + dir.dy;
+    if (!inBounds(maze.cols, maze.rows, nx, ny)) return false;
+    maze.walls[cellIndex(maze.cols, x, y)] &= ~dir.wall;
+    maze.walls[cellIndex(maze.cols, nx, ny)] &= ~dir.opposite;
     return true;
   }
 
-  function openNeighbours(cells, cols, rows, x, y) {
-    const result = [];
-    for (let d = 0; d < 4; d++) {
-      const dir = DIRECTIONS[d];
-      const nx = x + dir.dx;
-      const ny = y + dir.dy;
-      if (insideGrid(cols, rows, nx, ny) && !cells[y][x].walls[dir.wall]) {
-        result.push({ x: nx, y: ny, dir: d });
+  function hasWall(maze, x, y, dir) {
+    return (maze.walls[cellIndex(maze.cols, x, y)] & dir.wall) !== 0;
+  }
+
+  function openNeighbors(maze, x, y) {
+    var out = [];
+    for (var i = 0; i < DIRS.length; i++) {
+      var d = DIRS[i];
+      var nx = x + d.dx;
+      var ny = y + d.dy;
+      if (inBounds(maze.cols, maze.rows, nx, ny) && !hasWall(maze, x, y, d)) {
+        out.push({ x: nx, y: ny, dir: d });
       }
     }
-    return result;
+    return out;
   }
 
-  function canStep(cells, cols, rows, x, y, dirIndex) {
-    const dir = DIRECTIONS[dirIndex];
-    const nx = x + dir.dx;
-    const ny = y + dir.dy;
-    return insideGrid(cols, rows, nx, ny) && !cells[y][x].walls[dir.wall];
+  function degree(maze, x, y) {
+    return openNeighbors(maze, x, y).length;
   }
 
-  function countOpenWalls(cell) {
-    let open = 0;
-    if (!cell.walls.n) open++;
-    if (!cell.walls.e) open++;
-    if (!cell.walls.s) open++;
-    if (!cell.walls.w) open++;
-    return open;
-  }
-
-  // ------------------------------------------------------------------
-  // Generator 1: recursive backtracker (iterative). Long winding
-  // corridors and deep dead ends — the classic labyrinth feel.
-  // ------------------------------------------------------------------
-  function generateRecursiveBacktrackerMaze(cols, rows, random) {
-    const cells = createCellGrid(cols, rows);
-    const stack = [{ x: 0, y: 0 }];
-    cells[0][0].seen = true;
+  // Generator 1 — Recursive Backtracker: long winding corridors, few short
+  // branches. The classic depth-first carve, written iteratively.
+  function generateBacktracker(cols, rows, rng) {
+    var maze = blankMaze(cols, rows);
+    var visited = new Uint8Array(cols * rows);
+    var stack = [{ x: 0, y: 0 }];
+    visited[0] = 1;
     while (stack.length > 0) {
-      const current = stack[stack.length - 1];
-      const options = [];
-      for (let d = 0; d < 4; d++) {
-        const nx = current.x + DIRECTIONS[d].dx;
-        const ny = current.y + DIRECTIONS[d].dy;
-        if (insideGrid(cols, rows, nx, ny) && !cells[ny][nx].seen) options.push(d);
+      var cur = stack[stack.length - 1];
+      var options = [];
+      for (var i = 0; i < DIRS.length; i++) {
+        var d = DIRS[i];
+        var nx = cur.x + d.dx;
+        var ny = cur.y + d.dy;
+        if (inBounds(cols, rows, nx, ny) && !visited[cellIndex(cols, nx, ny)]) {
+          options.push(d);
+        }
       }
       if (options.length === 0) {
         stack.pop();
         continue;
       }
-      const dir = options[randomInt(random, options.length)];
-      carvePassage(cells, cols, rows, current.x, current.y, dir);
-      const nx = current.x + DIRECTIONS[dir].dx;
-      const ny = current.y + DIRECTIONS[dir].dy;
-      cells[ny][nx].seen = true;
-      stack.push({ x: nx, y: ny });
+      var pick = options[rngInt(rng, options.length)];
+      carve(maze, cur.x, cur.y, pick);
+      var px = cur.x + pick.dx;
+      var py = cur.y + pick.dy;
+      visited[cellIndex(cols, px, py)] = 1;
+      stack.push({ x: px, y: py });
     }
-    return cells;
+    return maze;
   }
 
-  // ------------------------------------------------------------------
-  // Generator 2: randomized Prim's algorithm. Grows a frontier of
-  // walls, producing many short branches and a bushier, fairer maze.
-  // ------------------------------------------------------------------
-  function generatePrimMaze(cols, rows, random) {
-    const cells = createCellGrid(cols, rows);
-    const frontier = [];
+  // Generator 2 — Randomized Prim's: grows a frontier of candidate walls and
+  // knocks through them in random order. Shorter, bushier passages.
+  function generatePrims(cols, rows, rng) {
+    var maze = blankMaze(cols, rows);
+    var inMaze = new Uint8Array(cols * rows);
+    var frontier = [];
+    var sx = rngInt(rng, cols);
+    var sy = rngInt(rng, rows);
+    inMaze[cellIndex(cols, sx, sy)] = 1;
     function addFrontier(x, y) {
-      for (let d = 0; d < 4; d++) {
-        const nx = x + DIRECTIONS[d].dx;
-        const ny = y + DIRECTIONS[d].dy;
-        if (insideGrid(cols, rows, nx, ny) && !cells[ny][nx].seen) {
+      for (var i = 0; i < DIRS.length; i++) {
+        var d = DIRS[i];
+        var nx = x + d.dx;
+        var ny = y + d.dy;
+        if (inBounds(cols, rows, nx, ny) && !inMaze[cellIndex(cols, nx, ny)]) {
           frontier.push({ x: x, y: y, dir: d });
         }
       }
     }
-    cells[0][0].seen = true;
-    addFrontier(0, 0);
+    addFrontier(sx, sy);
     while (frontier.length > 0) {
-      const pick = randomInt(random, frontier.length);
-      const edge = frontier[pick];
-      frontier.splice(pick, 1);
-      const nx = edge.x + DIRECTIONS[edge.dir].dx;
-      const ny = edge.y + DIRECTIONS[edge.dir].dy;
-      if (cells[ny][nx].seen) continue;
-      carvePassage(cells, cols, rows, edge.x, edge.y, edge.dir);
-      cells[ny][nx].seen = true;
-      addFrontier(nx, ny);
+      var idx = rngInt(rng, frontier.length);
+      var edge = frontier[idx];
+      frontier.splice(idx, 1);
+      var tx = edge.x + edge.dir.dx;
+      var ty = edge.y + edge.dir.dy;
+      if (inMaze[cellIndex(cols, tx, ty)]) continue;
+      carve(maze, edge.x, edge.y, edge.dir);
+      inMaze[cellIndex(cols, tx, ty)] = 1;
+      addFrontier(tx, ty);
     }
-    return cells;
+    return maze;
   }
 
-  // ------------------------------------------------------------------
-  // Generator 3: braid. A backtracker maze whose dead ends are then
-  // knocked through, weaving loops so a wrong turn can still recover.
-  // ------------------------------------------------------------------
-  function braidMazeLoops(cells, cols, rows, random, loopRatio) {
-    const deadEnds = [];
-    for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < cols; x++) {
-        if (countOpenWalls(cells[y][x]) === 1) deadEnds.push({ x: x, y: y });
+  // Generator 3 — Braid: a backtracker maze with a share of its dead ends
+  // opened into loops, so a wrong turn can be recovered instead of retraced.
+  function generateBraid(cols, rows, rng) {
+    var maze = generateBacktracker(cols, rows, rng);
+    var deadEnds = [];
+    for (var y = 0; y < rows; y++) {
+      for (var x = 0; x < cols; x++) {
+        if (degree(maze, x, y) === 1) deadEnds.push({ x: x, y: y });
       }
     }
-    const order = shuffled(random, deadEnds);
-    const target = Math.floor(order.length * loopRatio);
-    let carved = 0;
-    for (let i = 0; i < order.length && carved < target; i++) {
-      const spot = order[i];
-      if (countOpenWalls(cells[spot.y][spot.x]) !== 1) continue;
-      const closed = [];
-      for (let d = 0; d < 4; d++) {
-        const nx = spot.x + DIRECTIONS[d].dx;
-        const ny = spot.y + DIRECTIONS[d].dy;
-        if (insideGrid(cols, rows, nx, ny) && cells[spot.y][spot.x].walls[DIRECTIONS[d].wall]) closed.push(d);
+    shuffle(rng, deadEnds);
+    var openCount = Math.floor(deadEnds.length * 0.55);
+    for (var i = 0; i < openCount; i++) {
+      var cell = deadEnds[i];
+      if (degree(maze, cell.x, cell.y) !== 1) continue;
+      var closed = [];
+      for (var k = 0; k < DIRS.length; k++) {
+        var d = DIRS[k];
+        var nx = cell.x + d.dx;
+        var ny = cell.y + d.dy;
+        if (inBounds(cols, rows, nx, ny) && hasWall(maze, cell.x, cell.y, d)) {
+          closed.push(d);
+        }
       }
-      if (closed.length === 0) continue;
-      carvePassage(cells, cols, rows, spot.x, spot.y, closed[randomInt(random, closed.length)]);
-      carved++;
+      if (closed.length > 0) carve(maze, cell.x, cell.y, closed[rngInt(rng, closed.length)]);
     }
-    return cells;
+    return maze;
   }
 
-  function generateBraidMaze(cols, rows, random) {
-    const cells = generateRecursiveBacktrackerMaze(cols, rows, random);
-    return braidMazeLoops(cells, cols, rows, random, 0.55);
-  }
-
-  const GENERATORS = {
-    backtracker: { name: 'Recursive Backtracker', build: generateRecursiveBacktrackerMaze },
-    prims: { name: "Prim's Algorithm", build: generatePrimMaze },
-    braid: { name: 'Braid (loops)', build: generateBraidMaze }
+  var GENERATORS = {
+    backtracker: { id: 'backtracker', label: 'Recursive Backtracker', build: generateBacktracker },
+    prims: { id: 'prims', label: "Prim's Algorithm", build: generatePrims },
+    braid: { id: 'braid', label: 'Braid (Loops)', build: generateBraid }
   };
 
-  function generateMaze(cols, rows, generatorKey, seed) {
-    const random = createSeededRandom(seed);
-    const generator = GENERATORS[generatorKey] || GENERATORS.backtracker;
-    const cells = generator.build(cols, rows, random);
-    for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < cols; x++) cells[y][x].seen = false;
-    }
-    return { cols: cols, rows: rows, cells: cells, generatorKey: generatorKey, seed: seed };
+  function createMaze(cols, rows, generatorId, seed) {
+    var gen = GENERATORS[generatorId] || GENERATORS.backtracker;
+    var rng = makeRng(seed);
+    var maze = gen.build(cols, rows, rng);
+    maze.generator = gen.id;
+    maze.seed = seed >>> 0;
+    return maze;
   }
 
-  // ------------------------------------------------------------------
-  // Breadth-first search: distances, shortest paths, farthest cells.
-  // Par, hint chevrons, sentry patrols and placement all read these.
-  // ------------------------------------------------------------------
-  function computeBreadthFirstDistances(maze, startX, startY) {
-    const dist = [];
-    for (let y = 0; y < maze.rows; y++) dist.push(new Array(maze.cols).fill(-1));
-    const queue = [{ x: startX, y: startY }];
-    dist[startY][startX] = 0;
-    let head = 0;
+  // Breadth-first distances from one cell. Unreached cells stay at -1, which
+  // is exactly what the self-test asserts never happens in a finished maze.
+  function distancesFrom(maze, sx, sy) {
+    var cols = maze.cols;
+    var dist = new Int32Array(cols * maze.rows);
+    for (var i = 0; i < dist.length; i++) dist[i] = -1;
+    var queue = [{ x: sx, y: sy }];
+    dist[cellIndex(cols, sx, sy)] = 0;
+    var head = 0;
     while (head < queue.length) {
-      const current = queue[head++];
-      const neighbours = openNeighbours(maze.cells, maze.cols, maze.rows, current.x, current.y);
-      for (let i = 0; i < neighbours.length; i++) {
-        const n = neighbours[i];
-        if (dist[n.y][n.x] === -1) {
-          dist[n.y][n.x] = dist[current.y][current.x] + 1;
-          queue.push(n);
+      var cur = queue[head++];
+      var base = dist[cellIndex(cols, cur.x, cur.y)];
+      var nbs = openNeighbors(maze, cur.x, cur.y);
+      for (var k = 0; k < nbs.length; k++) {
+        var n = nbs[k];
+        if (dist[cellIndex(cols, n.x, n.y)] === -1) {
+          dist[cellIndex(cols, n.x, n.y)] = base + 1;
+          queue.push({ x: n.x, y: n.y });
         }
       }
     }
     return dist;
   }
 
-  function computeBreadthFirstPath(maze, fromX, fromY, toX, toY) {
-    if (fromX === toX && fromY === toY) return [{ x: fromX, y: fromY }];
-    const parent = new Map();
-    const visited = new Set();
-    const startKey = fromX + ',' + fromY;
-    visited.add(startKey);
-    const queue = [{ x: fromX, y: fromY }];
-    let head = 0;
-    let found = false;
-    while (head < queue.length && !found) {
-      const current = queue[head++];
-      const neighbours = openNeighbours(maze.cells, maze.cols, maze.rows, current.x, current.y);
-      for (let i = 0; i < neighbours.length; i++) {
-        const n = neighbours[i];
-        const key = n.x + ',' + n.y;
-        if (visited.has(key)) continue;
-        visited.add(key);
-        parent.set(key, current.x + ',' + current.y);
-        if (n.x === toX && n.y === toY) { found = true; break; }
-        queue.push(n);
+  // Shortest open path between two cells, inclusive of both ends, or null.
+  function findPath(maze, sx, sy, tx, ty) {
+    var cols = maze.cols;
+    var prev = new Int32Array(cols * maze.rows);
+    for (var i = 0; i < prev.length; i++) prev[i] = -2;
+    var queue = [{ x: sx, y: sy }];
+    prev[cellIndex(cols, sx, sy)] = -1;
+    var head = 0;
+    while (head < queue.length) {
+      var cur = queue[head++];
+      if (cur.x === tx && cur.y === ty) break;
+      var nbs = openNeighbors(maze, cur.x, cur.y);
+      for (var k = 0; k < nbs.length; k++) {
+        var n = nbs[k];
+        var ni = cellIndex(cols, n.x, n.y);
+        if (prev[ni] === -2) {
+          prev[ni] = cellIndex(cols, cur.x, cur.y);
+          queue.push({ x: n.x, y: n.y });
+        }
       }
     }
-    if (!found) return null;
-    const path = [];
-    let cursor = toX + ',' + toY;
-    while (cursor) {
-      const parts = cursor.split(',');
-      path.push({ x: Number(parts[0]), y: Number(parts[1]) });
-      if (cursor === startKey) break;
-      cursor = parent.get(cursor);
+    var target = cellIndex(cols, tx, ty);
+    if (prev[target] === -2) return null;
+    var path = [];
+    var at = target;
+    while (at !== -1) {
+      path.push({ x: at % cols, y: Math.floor(at / cols) });
+      at = prev[at];
     }
     path.reverse();
     return path;
   }
 
-  function findFarthestCell(maze, fromX, fromY, excluded) {
-    const dist = computeBreadthFirstDistances(maze, fromX, fromY);
-    let best = { x: fromX, y: fromY, dist: 0 };
-    for (let y = 0; y < maze.rows; y++) {
-      for (let x = 0; x < maze.cols; x++) {
-        if (excluded && excluded.has(x + ',' + y)) continue;
-        if (dist[y][x] > best.dist) best = { x: x, y: y, dist: dist[y][x] };
+  function farthestCell(maze, sx, sy, banned) {
+    var dist = distancesFrom(maze, sx, sy);
+    var best = null;
+    var bestDist = -1;
+    for (var y = 0; y < maze.rows; y++) {
+      for (var x = 0; x < maze.cols; x++) {
+        var d = dist[cellIndex(maze.cols, x, y)];
+        if (d > bestDist && !(banned && banned[x + ',' + y])) {
+          bestDist = d;
+          best = { x: x, y: y, dist: d };
+        }
       }
     }
     return best;
   }
 
-  function collectCellsByDistance(maze, fromX, fromY, minDist, maxDist) {
-    const dist = computeBreadthFirstDistances(maze, fromX, fromY);
-    const found = [];
-    for (let y = 0; y < maze.rows; y++) {
-      for (let x = 0; x < maze.cols; x++) {
-        if (dist[y][x] >= minDist && dist[y][x] <= maxDist) found.push({ x: x, y: y, dist: dist[y][x] });
-      }
-    }
-    return found;
+  function keyOf(x, y) {
+    return x + ',' + y;
   }
 
-  function pickSpreadCells(maze, random, count, anchors, minGap) {
-    const chosen = [];
-    const taken = new Set();
-    anchors.forEach(function (a) { taken.add(a.x + ',' + a.y); });
-    const candidates = [];
-    for (let y = 0; y < maze.rows; y++) {
-      for (let x = 0; x < maze.cols; x++) {
-        if (!taken.has(x + ',' + y)) candidates.push({ x: x, y: y });
+  // Place the key, gems, sentries, traps and teleporters for one level.
+  // Everything lands on reachable floor, never on the start or the exit, and
+  // the key sits far from the start so the hunt crosses the maze.
+  function placeEntities(maze, spec, seed) {
+    var rng = makeRng((seed ^ 0x9E3779B9) >>> 0);
+    var cols = maze.cols;
+    var rows = maze.rows;
+    var start = { x: 0, y: rows - 1 };
+    var exit = { x: cols - 1, y: 0 };
+    var used = {};
+    used[keyOf(start.x, start.y)] = true;
+    used[keyOf(exit.x, exit.y)] = true;
+
+    var distFromStart = distancesFrom(maze, start.x, start.y);
+    var distFromExit = distancesFrom(maze, exit.x, exit.y);
+
+    // Key: among the farthest third of cells from the start, prefer one that
+    // also keeps a real walk to the exit.
+    var candidates = [];
+    var maxDist = 0;
+    for (var y = 0; y < rows; y++) {
+      for (var x = 0; x < cols; x++) {
+        var d = distFromStart[cellIndex(cols, x, y)];
+        if (d > maxDist) maxDist = d;
       }
     }
-    const order = shuffled(random, candidates);
-    for (let i = 0; i < order.length && chosen.length < count; i++) {
-      const spot = order[i];
-      let clear = true;
-      for (let j = 0; j < chosen.length; j++) {
-        const gap = Math.abs(chosen[j].x - spot.x) + Math.abs(chosen[j].y - spot.y);
-        if (gap < minGap) { clear = false; break; }
+    for (var cy = 0; cy < rows; cy++) {
+      for (var cx = 0; cx < cols; cx++) {
+        if (used[keyOf(cx, cy)]) continue;
+        var ds = distFromStart[cellIndex(cols, cx, cy)];
+        var de = distFromExit[cellIndex(cols, cx, cy)];
+        if (ds >= maxDist * 0.62 && de >= 6) {
+          candidates.push({ x: cx, y: cy, score: ds + de + rng() * 12 });
+        }
       }
-      if (clear) chosen.push(spot);
     }
-    return chosen;
+    candidates.sort(function (a, b) { return b.score - a.score; });
+    var keyCell = candidates.length > 0
+      ? candidates[rngInt(rng, Math.min(6, candidates.length))]
+      : farthestCell(maze, start.x, start.y, used);
+    var keyPos = { x: keyCell.x, y: keyCell.y };
+    used[keyOf(keyPos.x, keyPos.y)] = true;
+
+    // Par: the honest shortest route start -> key -> exit, in steps.
+    var legA = findPath(maze, start.x, start.y, keyPos.x, keyPos.y);
+    var legB = findPath(maze, keyPos.x, keyPos.y, exit.x, exit.y);
+    var par = (legA ? legA.length - 1 : 0) + (legB ? legB.length - 1 : 0);
+
+    function randomFreeCell(minStartDist) {
+      for (var tries = 0; tries < 400; tries++) {
+        var rx = rngInt(rng, cols);
+        var ry = rngInt(rng, rows);
+        if (used[keyOf(rx, ry)]) continue;
+        if (distFromStart[cellIndex(cols, rx, ry)] < minStartDist) continue;
+        used[keyOf(rx, ry)] = true;
+        return { x: rx, y: ry };
+      }
+      return null;
+    }
+
+    // Gems favour dead ends and far corners; every third gem is a grand gem.
+    var gems = [];
+    var deadEnds = [];
+    for (var gy = 0; gy < rows; gy++) {
+      for (var gx = 0; gx < cols; gx++) {
+        if (!used[keyOf(gx, gy)] && degree(maze, gx, gy) === 1 &&
+            distFromStart[cellIndex(cols, gx, gy)] >= 5) {
+          deadEnds.push({ x: gx, y: gy });
+        }
+      }
+    }
+    shuffle(rng, deadEnds);
+    var gemTotal = spec.gems;
+    for (var gi = 0; gi < gemTotal; gi++) {
+      var cell = null;
+      if (deadEnds.length > 0) {
+        cell = deadEnds.pop();
+        used[keyOf(cell.x, cell.y)] = true;
+      } else {
+        cell = randomFreeCell(4);
+      }
+      if (!cell) break;
+      gems.push({
+        x: cell.x,
+        y: cell.y,
+        value: gi % 3 === 2 ? 300 : 150,
+        taken: false,
+        spin: rng() * Math.PI * 2
+      });
+    }
+
+    var traps = [];
+    for (var ti = 0; ti < spec.traps; ti++) {
+      var tc = randomFreeCell(6);
+      if (tc) traps.push({ x: tc.x, y: tc.y, phase: rng() * 2.4 });
+    }
+
+    var teleporters = [];
+    for (var pi = 0; pi < spec.teleporters; pi++) {
+      var a = randomFreeCell(5);
+      var b = randomFreeCell(5);
+      if (a && b) {
+        teleporters.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, hue: pi });
+      }
+    }
+
+    // Sentries spawn away from the start, each with two patrol waypoints.
+    var sentries = [];
+    for (var si = 0; si < spec.sentries; si++) {
+      var home = randomFreeCell(9);
+      if (!home) continue;
+      var wp1 = randomFreeCell(4) || home;
+      var wp2 = randomFreeCell(4) || home;
+      sentries.push({
+        x: home.x, y: home.y,
+        px: home.x, py: home.y,
+        home: home,
+        waypoints: [wp1, wp2, home],
+        wpIndex: 0,
+        path: [],
+        pathIndex: 0,
+        facing: rng() * Math.PI * 2,
+        alert: false,
+        frozen: false,
+        repathAt: 0,
+        stepPhase: rng() * Math.PI * 2
+      });
+    }
+
+    return {
+      start: start,
+      exit: exit,
+      keyPos: keyPos,
+      gems: gems,
+      traps: traps,
+      teleporters: teleporters,
+      sentries: sentries,
+      par: par
+    };
   }
 
-  function verifyMazeConnectivity(maze) {
-    const dist = computeBreadthFirstDistances(maze, 0, 0);
-    let reached = 0;
-    for (let y = 0; y < maze.rows; y++) {
-      for (let x = 0; x < maze.cols; x++) {
-        if (dist[y][x] >= 0) reached++;
+  // Line of sight between two cells: walk the grid line and stop at a wall.
+  function hasLineOfSight(maze, x0, y0, x1, y1) {
+    var steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2;
+    if (steps === 0) return true;
+    var px = x0;
+    var py = y0;
+    for (var i = 1; i <= steps; i++) {
+      var fx = x0 + ((x1 - x0) * i) / steps;
+      var fy = y0 + ((y1 - y0) * i) / steps;
+      var cx = Math.round(fx);
+      var cy = Math.round(fy);
+      if (cx === px && cy === py) continue;
+      if (Math.abs(cx - px) + Math.abs(cy - py) !== 1) {
+        // Diagonal hop: require both orthogonal neighbours to be open.
+        var midA = { x: cx, y: py };
+        var midB = { x: px, y: cy };
+        var viaA = stepOpen(maze, px, py, midA.x, midA.y) && stepOpen(maze, midA.x, midA.y, cx, cy);
+        var viaB = stepOpen(maze, px, py, midB.x, midB.y) && stepOpen(maze, midB.x, midB.y, cx, cy);
+        if (!viaA && !viaB) return false;
+      } else if (!stepOpen(maze, px, py, cx, cy)) {
+        return false;
       }
+      px = cx;
+      py = cy;
     }
-    return { reached: reached, total: maze.cols * maze.rows, connected: reached === maze.cols * maze.rows };
+    return true;
   }
 
-  // Campaign geometry: four descents, each wider and deeper.
-  const LEVEL_SIZES = [
-    { cols: 21, rows: 15 },
-    { cols: 27, rows: 19 },
-    { cols: 35, rows: 25 },
-    { cols: 43, rows: 31 }
-  ];
+  function stepOpen(maze, x0, y0, x1, y1) {
+    var dx = x1 - x0;
+    var dy = y1 - y0;
+    for (var i = 0; i < DIRS.length; i++) {
+      var d = DIRS[i];
+      if (d.dx === dx && d.dy === dy) {
+        return inBounds(maze.cols, maze.rows, x1, y1) && !hasWall(maze, x0, y0, d);
+      }
+    }
+    return false;
+  }
 
-  const api = {
-    DIRECTIONS: DIRECTIONS,
+  // Self-test helper: a maze passes when every cell is reachable from the
+  // start and the key route exists. Used by the 240-maze verification run.
+  function validateMaze(maze, placed) {
+    var dist = distancesFrom(maze, placed.start.x, placed.start.y);
+    for (var i = 0; i < dist.length; i++) {
+      if (dist[i] < 0) return { ok: false, reason: 'unreachable cell at index ' + i };
+    }
+    if (!findPath(maze, placed.start.x, placed.start.y, placed.keyPos.x, placed.keyPos.y)) {
+      return { ok: false, reason: 'no path to key' };
+    }
+    if (!findPath(maze, placed.keyPos.x, placed.keyPos.y, placed.exit.x, placed.exit.y)) {
+      return { ok: false, reason: 'no path from key to exit' };
+    }
+    if (placed.par <= 0) return { ok: false, reason: 'par is zero' };
+    return { ok: true, reason: '' };
+  }
+
+  global.MazeGen = {
+    WALL_N: WALL_N,
+    WALL_E: WALL_E,
+    WALL_S: WALL_S,
+    WALL_W: WALL_W,
+    DIRS: DIRS,
     GENERATORS: GENERATORS,
-    LEVEL_SIZES: LEVEL_SIZES,
-    createSeededRandom: createSeededRandom,
-    randomInt: randomInt,
-    shuffled: shuffled,
-    generateMaze: generateMaze,
-    generateRecursiveBacktrackerMaze: generateRecursiveBacktrackerMaze,
-    generatePrimMaze: generatePrimMaze,
-    generateBraidMaze: generateBraidMaze,
-    braidMazeLoops: braidMazeLoops,
-    openNeighbours: openNeighbours,
-    canStep: canStep,
-    countOpenWalls: countOpenWalls,
-    computeBreadthFirstDistances: computeBreadthFirstDistances,
-    computeBreadthFirstPath: computeBreadthFirstPath,
-    findFarthestCell: findFarthestCell,
-    collectCellsByDistance: collectCellsByDistance,
-    pickSpreadCells: pickSpreadCells,
-    verifyMazeConnectivity: verifyMazeConnectivity
+    makeRng: makeRng,
+    rngInt: rngInt,
+    shuffle: shuffle,
+    cellIndex: cellIndex,
+    inBounds: inBounds,
+    hasWall: hasWall,
+    openNeighbors: openNeighbors,
+    degree: degree,
+    createMaze: createMaze,
+    distancesFrom: distancesFrom,
+    findPath: findPath,
+    placeEntities: placeEntities,
+    hasLineOfSight: hasLineOfSight,
+    stepOpen: stepOpen,
+    validateMaze: validateMaze
   };
-
-  global.LumenGen = api;
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

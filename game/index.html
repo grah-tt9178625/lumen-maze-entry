@@ -3,163 +3,175 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LUMEN MAZE — a lantern-lit maze escape</title>
+<title>LUMEN MAZE — 4 Biomes, 4 Levels, Traps, Sentries, Flares, Medals &amp; One Golden Key</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="page">
+<header class="topbar">
+  <div class="brand">
+    <h1>LUMEN MAZE</h1>
+    <p class="subtitle">4 Biomes · 4 Levels · Traps, Sentries, Flares, Medals &amp; One Golden Key</p>
+  </div>
+  <div class="hud-chips" role="status" aria-label="Run status">
+    <div class="chip"><span class="chip-label">LEVEL</span><span class="chip-value" id="hudLevel">1/4</span></div>
+    <div class="chip"><span class="chip-label">TIME</span><span class="chip-value" id="hudTime">0:00.0</span></div>
+    <div class="chip"><span class="chip-label">MOVES</span><span class="chip-value" id="hudMoves">0 / 0</span></div>
+    <div class="chip"><span class="chip-label">SCORE</span><span class="chip-value" id="hudScore">0</span></div>
+    <div class="chip"><span class="chip-label">HEARTS</span><span class="chip-value" id="hudHearts">❤️❤️❤️</span></div>
+    <div class="chip"><span class="chip-label">GEMS</span><span class="chip-value" id="hudGems">0/7</span></div>
+    <div class="chip"><span class="chip-label">FLARE</span><span class="chip-value" id="hudFlare">×3</span></div>
+    <div class="chip key-chip"><span class="chip-label">KEY</span><span class="chip-value" id="hudKey">LOCKED</span></div>
+  </div>
+</header>
 
-  <header class="topbar">
-    <div class="title-block">
-      <h1>LUMEN MAZE</h1>
-      <p class="subtitle">4 Biomes · 4 Levels · Traps, Sentries, Flares, Medals &amp; One Golden Key</p>
+<main class="layout">
+  <aside class="col-left">
+    <h2>Descent</h2>
+    <div class="biome-list">
+      <button type="button" class="biome-btn active" data-level="0">
+        <span class="biome-name">Ember Crypt</span>
+        <span class="biome-sub">Level 1 · torches &amp; embers</span>
+      </button>
+      <button type="button" class="biome-btn" data-level="1">
+        <span class="biome-name">Frost Vault</span>
+        <span class="biome-sub">Level 2 · ice &amp; aurora</span>
+      </button>
+      <button type="button" class="biome-btn" data-level="2">
+        <span class="biome-name">Verdant Ruin</span>
+        <span class="biome-sub">Level 3 · moss &amp; fireflies</span>
+      </button>
+      <button type="button" class="biome-btn" data-level="3">
+        <span class="biome-name">Abyssal Void</span>
+        <span class="biome-sub">Level 4 · stars &amp; void</span>
+      </button>
     </div>
-    <div class="hud" role="status" aria-label="Run statistics">
-      <div class="chip"><span class="chip-label">LEVEL</span><span class="chip-value" id="hudLevel">1/4</span></div>
-      <div class="chip"><span class="chip-label">TIME</span><span class="chip-value mono" id="hudTime">0:00.0</span></div>
-      <div class="chip"><span class="chip-label">MOVES</span><span class="chip-value mono" id="hudMoves">0 / 0</span></div>
-      <div class="chip"><span class="chip-label">SCORE</span><span class="chip-value mono" id="hudScore">0</span></div>
-      <div class="chip"><span class="chip-label">HEARTS</span><span class="chip-value" id="hudHearts"></span></div>
-      <div class="chip"><span class="chip-label">GEMS</span><span class="chip-value mono" id="hudGems">0/7</span></div>
-      <div class="chip"><span class="chip-label">FLARE</span><span class="chip-value mono" id="hudFlare">×3</span></div>
-      <div class="chip"><span class="chip-label">KEY</span><span class="chip-value key-state" id="hudKey">LOCKED</span></div>
+
+    <div class="action-list">
+      <button type="button" id="btnNew" class="action-btn primary">New Maze</button>
+      <button type="button" id="btnFlare" class="action-btn">Flare ×3 (Space)</button>
+      <button type="button" id="btnHint" class="action-btn">Hint (H)</button>
+      <button type="button" id="btnFog" class="action-btn">Fog: On (F)</button>
+      <button type="button" id="btnPause" class="action-btn">Pause (P)</button>
+      <button type="button" id="btnSound" class="action-btn">Sound: On (M)</button>
+      <button type="button" id="btnSettings" class="action-btn">Settings</button>
     </div>
-  </header>
 
-  <main class="layout">
-
-    <aside class="panel left-panel">
-      <h2 class="panel-title">Descent</h2>
-      <div class="biome-list">
-        <button class="biome-btn" data-level="0" type="button">
-          <span class="biome-name">Ember Crypt</span>
-          <span class="biome-tag">Level 1 · torches &amp; embers</span>
-        </button>
-        <button class="biome-btn" data-level="1" type="button">
-          <span class="biome-name">Frost Vault</span>
-          <span class="biome-tag">Level 2 · ice &amp; aurora</span>
-        </button>
-        <button class="biome-btn" data-level="2" type="button">
-          <span class="biome-name">Verdant Ruin</span>
-          <span class="biome-tag">Level 3 · moss &amp; fireflies</span>
-        </button>
-        <button class="biome-btn" data-level="3" type="button">
-          <span class="biome-name">Abyssal Void</span>
-          <span class="biome-tag">Level 4 · stars &amp; void</span>
-        </button>
-      </div>
-
-      <div class="action-list">
-        <button id="btnNew" class="action-btn primary" type="button">New Maze</button>
-        <button id="btnFlare" class="action-btn" type="button">Flare ×3 (Space)</button>
-        <button id="btnHint" class="action-btn" type="button">Hint (H)</button>
-        <button id="btnFog" class="action-btn" type="button">Fog: On (F)</button>
-        <button id="btnPause" class="action-btn" type="button">Pause (P)</button>
-        <button id="btnSound" class="action-btn" type="button">Sound: On (M)</button>
-        <button id="btnSettings" class="action-btn" type="button">Settings</button>
-      </div>
-
-      <div id="settingsDrawer" class="settings-drawer">
-        <label class="setting-label" for="difficultySelect">Difficulty</label>
-        <select id="difficultySelect" class="setting-select">
-          <option value="story">Story — gentler sentries</option>
-          <option value="normal">Normal — the intended descent</option>
-          <option value="hard">Hard — swift, numerous sentries</option>
+    <div id="settingsDrawer" class="settings-drawer hidden">
+      <label class="setting-row">
+        <span>Difficulty</span>
+        <select id="selDifficulty">
+          <option value="easy">Easy</option>
+          <option value="normal" selected>Normal</option>
+          <option value="hard">Hard</option>
         </select>
-        <label class="setting-label" for="generatorSelect">Maze Generator</label>
-        <select id="generatorSelect" class="setting-select">
+      </label>
+      <label class="setting-row">
+        <span>Maze Generator</span>
+        <select id="selGenerator">
+          <option value="auto" selected>Per-level default</option>
           <option value="backtracker">Recursive Backtracker</option>
           <option value="prims">Prim's Algorithm</option>
-          <option value="braid">Braid (loops)</option>
+          <option value="braid">Braid (Loops)</option>
         </select>
-        <div class="how-to">
-          <h3>How to escape</h3>
-          <p>Find the <strong>Golden Key</strong> — follow its beam of light — then reach the
-          <strong>EXIT PORTAL</strong> before your three hearts run out. Gems add score,
-          spikes bite on their up-beat, and sentries chase what their red gaze catches.
-          A flare reveals the dark and freezes every sentry for 2 seconds. Click any
-          corridor to walk there.</p>
+      </label>
+      <div class="howto">
+        <h3>How to escape</h3>
+        <p>Find the beaming <strong>Golden Key</strong>, then reach the <strong>EXIT PORTAL</strong>. The portal stays locked until the key is held. Gems score +150 (grand gems +300); beat par for time and route bonuses and a gold medal.</p>
+        <p>Sentries chase what their red vision cones catch, spikes cycle on a timer, and teleporter pads fling you across the maze. A flare (Space) floods the dark with light and freezes sentries for 2 s. You have 3 hearts — a catch or a spike costs one and returns you to the entrance.</p>
+      </div>
+    </div>
+
+    <p class="controls-line">Move ←↑↓→ / WASD · Flare Space · Hint H · Fog F</p>
+    <p class="controls-line dim">Click a corridor to walk there · Pause P · Sound M</p>
+  </aside>
+
+  <section class="col-center">
+    <div class="objective-bar">
+      <span id="objectiveText">Objective: Find the Golden Key</span>
+      <span id="biomeTag" class="biome-tag">Ember Crypt</span>
+      <div class="objective-track"><div id="objectiveBar" class="objective-fill"></div></div>
+    </div>
+
+    <div class="canvas-wrap">
+      <canvas id="gameCanvas" width="920" height="640"></canvas>
+
+      <div id="pauseBanner" class="pause-banner hidden">Paused — press P to resume</div>
+
+      <div id="victoryCard" class="card hidden" role="dialog" aria-label="Level complete">
+        <h2>Level Complete</h2>
+        <div class="vic-medal" id="vicMedal">🥇</div>
+        <p class="vic-medal-name" id="vicMedalName">Gold Medal</p>
+        <p class="vic-stars" id="vicStars">★★★</p>
+        <div class="vic-stats">
+          <div><span>Gems</span><strong id="vicGems">5/7</strong></div>
+          <div><span>Moves / Par</span><strong id="vicMoves">262/244</strong></div>
+          <div><span>Score</span><strong id="vicScore">3,108</strong></div>
+          <div><span>Time</span><strong id="vicTime">3:04.6</strong></div>
+        </div>
+        <div class="vic-bar-row">
+          <span>Route efficiency</span>
+          <div class="vic-track"><div id="vicEffBar" class="vic-fill eff"></div></div>
+          <strong id="vicEffText">93%</strong>
+        </div>
+        <div class="vic-bar-row">
+          <span>Gem haul</span>
+          <div class="vic-track"><div id="vicGemBar" class="vic-fill gem"></div></div>
+          <strong id="vicGemText">71%</strong>
+        </div>
+        <div class="card-actions">
+          <button type="button" id="btnNextLevel" class="action-btn primary">Next Level →</button>
+          <button type="button" id="btnReplay" class="action-btn">Replay</button>
+          <button type="button" id="btnCloseVictory" class="action-btn">View Maze</button>
         </div>
       </div>
 
-      <p class="controls-hint">Move ←↑↓→ / WASD · Flare Space · Hint H · Fog F</p>
-    </aside>
-
-    <section class="center-panel">
-      <div class="objective-bar">
-        <span id="objectiveText" class="objective-text">Objective: Find the Golden Key</span>
-        <span id="biomeTag" class="objective-biome">Ember Crypt</span>
-      </div>
-      <div class="objective-track"><div id="objectiveFill" class="objective-fill"></div></div>
-      <div class="canvas-wrap">
-        <canvas id="mazeCanvas" width="880" height="640"></canvas>
-        <div id="toast" class="toast" role="status"></div>
-        <div id="endCard" class="end-card" role="dialog" aria-label="Level result">
-          <h2 id="endTitle">Level Complete</h2>
-          <p id="endSubtitle" class="end-subtitle"></p>
-          <div id="endMedal" class="end-medal">🥇 Gold Medal</div>
-          <div id="endStars" class="end-stars">★★★</div>
-          <div class="end-stats">
-            <div class="end-stat"><span class="end-stat-label">Gems</span><span class="end-stat-value" id="endGems">5/7</span></div>
-            <div class="end-stat"><span class="end-stat-label">Moves / Par</span><span class="end-stat-value" id="endMoves">262/244</span></div>
-            <div class="end-stat"><span class="end-stat-label">Score</span><span class="end-stat-value" id="endScore">3,108</span></div>
-            <div class="end-stat"><span class="end-stat-label">Time</span><span class="end-stat-value" id="endTime">3:12.4</span></div>
-          </div>
-          <div class="end-bar-row">
-            <span class="end-bar-label">Route efficiency</span>
-            <div class="end-bar-track"><div id="effBar" class="end-bar-fill gold"></div></div>
-            <span id="effPct" class="end-bar-pct">93%</span>
-          </div>
-          <div class="end-bar-row">
-            <span class="end-bar-label">Gem haul</span>
-            <div class="end-bar-track"><div id="gemBar" class="end-bar-fill gem"></div></div>
-            <span id="gemPct" class="end-bar-pct">71%</span>
-          </div>
-          <div class="end-buttons">
-            <button id="btnNextLevel" class="action-btn primary" type="button">Next Level ▸</button>
-            <button id="btnReplay" class="action-btn" type="button">Replay Level</button>
-          </div>
+      <div id="defeatCard" class="card hidden" role="dialog" aria-label="Run over">
+        <h2>The Maze Claims Another Explorer</h2>
+        <p class="defeat-text">Three hearts spent. The lantern gutters out — but the descent can begin again.</p>
+        <div class="card-actions">
+          <button type="button" id="btnRetry" class="action-btn primary">Try Again</button>
+          <button type="button" id="btnDefeatMenu" class="action-btn">New Maze</button>
         </div>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <aside class="panel right-panel">
-      <h2 class="panel-title">Explorer's Map</h2>
-      <canvas id="mapCanvas" width="252" height="158"></canvas>
-      <div class="map-stats">
-        <span class="explored-line">Explored <strong id="exploredPct">0%</strong></span>
-        <span id="parText" class="par-line">Par 0 steps</span>
-      </div>
-      <p id="dailySeedText" class="daily-seed">Daily Seed #000000</p>
+  <aside class="col-right">
+    <h2>Explorer's Map</h2>
+    <canvas id="mapCanvas" width="264" height="200"></canvas>
+    <p class="map-stats"><strong>Explored <span id="exploredPct">0%</span></strong> · <span id="parText">Par 0 steps</span></p>
+    <p class="daily-row">Daily Seed <strong id="dailySeed">#000000</strong>
+      <button type="button" id="btnDaily" class="mini-btn">Play Daily</button>
+    </p>
 
-      <h3 class="section-title">Run Progress</h3>
-      <ul class="checklist">
-        <li id="checkKey">☐ Golden Key found</li>
-        <li id="checkGems">☐ Gems collected 0/7</li>
-        <li id="checkPortal">☐ Portal unlocked</li>
-        <li id="checkEscaped">☐ Escaped the level</li>
-      </ul>
+    <h3>Run Progress</h3>
+    <ul class="checklist">
+      <li id="checkKey"><span class="check-mark">○</span><span class="check-label">Golden Key found</span></li>
+      <li id="checkGems"><span class="check-mark">○</span><span class="check-label">Gems collected 0/7</span></li>
+      <li id="checkPortal"><span class="check-mark">○</span><span class="check-label">Portal unlocked</span></li>
+      <li id="checkEscaped"><span class="check-mark">○</span><span class="check-label">Escaped the level</span></li>
+    </ul>
 
-      <h3 class="section-title">Level Records</h3>
-      <table class="records-table">
-        <thead><tr><th>Biome</th><th>Best</th><th>Medal</th></tr></thead>
-        <tbody id="recordsBody"></tbody>
-      </table>
+    <h3>Level Records</h3>
+    <table class="records">
+      <thead><tr><th>Biome</th><th>Best</th><th>Medal</th></tr></thead>
+      <tbody id="recordsBody"></tbody>
+    </table>
 
-      <h3 class="section-title">Threats in this maze</h3>
-      <ul class="threats">
-        <li>Sentries patrolling: <strong id="threatSentries">0</strong></li>
-        <li>Spike traps armed: <strong id="threatTraps">0</strong></li>
-        <li>Teleporter pairs: <strong id="threatTeleporters">0</strong></li>
-      </ul>
+    <h3>Threats in this maze</h3>
+    <ul class="threats">
+      <li>Sentries patrolling: <strong id="threatSentries">0</strong></li>
+      <li>Spike traps armed: <strong id="threatTraps">0</strong></li>
+      <li>Teleporter pairs: <strong id="threatTeleporters">0</strong></li>
+    </ul>
 
-      <div class="tip-box">
-        <strong>Tip:</strong> Space = Flare (sentries freeze 2 s). H lights the path.
-      </div>
-    </aside>
+    <div class="tip-box">
+      <strong>Tip:</strong> Space = Flare (sentries freeze 2 s). H lights the path.
+    </div>
+  </aside>
+</main>
 
-  </main>
-</div>
+<footer class="footer">LUMEN MAZE — a lantern-lit descent through four biomes. Zero dependencies; plays offline from this page.</footer>
 
 <script src="maze-generators.js"></script>
 <script src="maze-audio.js"></script>

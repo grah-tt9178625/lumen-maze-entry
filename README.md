@@ -1,113 +1,59 @@
-# LUMEN MAZE
+# LUMEN MAZE — 4 Biomes, 4 Levels, Traps, Sentries, Flares, Medals & One Golden Key
 
-[![make.fun](https://make.fun/badge/best-maze-game-20261212-1200)](https://make.fun/c/best-maze-game-20261212-1200)
+A lantern-lit maze-escape game in a single static page: descend through four biomes, hunt the beaming Golden Key in the fog, dodge patrolling sentries and cycling spike traps, and slip out through the EXIT PORTAL before your three hearts run out. Zero dependencies, no build step, fully offline.
 
-A lantern-lit maze escape for the desktop browser. Descend through four
-biomes — Ember Crypt, Frost Vault, Verdant Ruin and the Abyssal Void —
-find the Golden Key in the dark, outwit the sentries who patrol it, and
-step through the EXIT PORTAL before your three hearts gutter out.
+[![make.fun competition](https://make.fun/badge/best-maze-game-20261212-1200.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
+[![make.fun rank](https://make.fun/badge/best-maze-game-20261212-1200/grah-tt9178625/lumen-maze-entry/rank.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
+[![make.fun reward](https://make.fun/badge/best-maze-game-20261212-1200/grah-tt9178625/lumen-maze-entry/reward.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
 
-Entry for the make.fun bounty
-[best-maze-game-20261212-1200](https://make.fun/c/best-maze-game-20261212-1200).
-Zero dependencies: plain HTML, CSS and JavaScript that run offline from
-`game/index.html`.
+## The descent
 
-## Features
-
-- **Four-level campaign, four biomes.** Mazes grow from 21×15 to 43×31
-  cells, each biome with its own palette, wall glow and drifting motes
-  (embers, aurora snow, fireflies, void stars).
-- **Three maze generators.** Recursive Backtracker for long winding
-  corridors, Prim's Algorithm for bushy branches, and Braid for mazes
-  with loops where a wrong turn can still recover. Every maze is
-  seeded, so a Daily Seed rebuilds the same descent all day.
-- **Lantern fog.** The hero carries a warm lantern: nearby corridors
-  glow, explored ones stay dimly lit, the rest is darkness. Toggle with
-  F, or burn a flare to flood a wide radius with light.
-- **Golden Key and EXIT PORTAL.** The key shines a vertical beam; the
-  portal is a gold-and-purple vortex guarded by a statue whose alert
-  ring flares red when you approach empty-handed. No key, no escape.
-- **Sentries with real vision.** Patrolling wardens sweep red vision
-  cones, flash an alert mark and chase what they see. A touch costs a
-  heart and sends you back to the entrance.
-- **Hazards and tools.** Spike traps cycle down, spark, then strike;
-  teleporter pads warp you across the maze; gems worth +150 and +300
-  tempt you off the safe route; three flares per run freeze every
-  sentry for 2 seconds; the H hint paints chevrons along the true path.
-- **Timed, counted, scored.** Every run tracks time, moves against an
-  honest par (entrance → key → portal), score with time and route
-  bonuses, and awards stars and gold, silver or bronze medals. Best
-  scores and medals persist per biome in localStorage.
-- **Explorer's Map.** A minimap fills with golden corridors as you
-  explore, marks your position with a glowing dot and blinks a gold
-  star at the exit.
-- **Procedural audio.** Steps, gems, key chimes, sentry alerts, warps
-  and victory fanfares are synthesized with WebAudio — no audio files.
+- **4 biomes, 4 levels** — Ember Crypt (21×15, torches & embers), Frost Vault (27×19, ice & aurora), Verdant Ruin (35×25, moss & fireflies), Abyssal Void (43×31, stars & void). Each level grows the maze, the sentry patrols, the trap fields and the teleporter network.
+- **One Golden Key** — the EXIT PORTAL stays locked, guarded by its stone statue, until the key is held. The key beams light through the fog so the hunt always has a direction.
+- **Lantern fog** — a warm radial glow around the hooded hero; explored corridors stay dimly lit on both the maze and the Explorer's Map, unexplored stone stays dark. Drifting motes sell the depth. `F` toggles the fog.
+- **Sentries with vision cones** — red-robed patrols sweep corridors with translucent sight cones, flash `!` on contact, and chase by shortest path. A catch costs a heart and returns you to the entrance.
+- **Hazards that change the route** — spike traps cycle down → warning sparks → armed; teleporter pairs fling you across the maze with beams of light. A wrong turn costs time, moves against par, or a heart.
+- **Flares** — `Space` spends one of 3 charges on a light pulse that reveals a wide radius and freezes every sentry for 2 s (❄).
+- **Gems, par and medals** — gems score +150 (grand gems +300) with floating popups; finishing under par earns time and route bonuses. Route efficiency decides gold 🥇, silver 🥈 or bronze 🥉 and a 1–3 star rating, kept in per-level records.
+- **Timed and counted** — the HUD tracks level, time to the tenth of a second, moves against par, score, hearts, gems, flares and key state; the right column charts explored percentage, a run-progress checklist, level records and the threats in the current maze.
+- **Daily Seed** — every day deals the same seeded descent to everyone; one click plays it.
 
 ## Controls
 
 | Input | Action |
 | --- | --- |
-| Arrow keys / WASD | Move (hold to keep walking) |
-| Mouse click | Walk to the clicked corridor |
-| Space | Flare — reveal the dark, freeze sentries 2 s |
-| H | Hint — chevron path to key or portal |
+| ← ↑ ↓ → / WASD | Move (hold to keep walking) |
+| Mouse click | Walk to a corridor by shortest path |
+| Space | Flare — reveal + freeze sentries 2 s |
+| H | Hint — chevron path to the key (or the portal) |
 | F | Toggle lantern fog |
 | P | Pause |
 | M | Toggle sound |
+| Enter | Next level on the victory card |
 
 ## How to run
 
-Serve the `game/` folder with any static file server and open it in a
-desktop browser:
+Open `game/index.html` in a desktop browser, or serve the folder statically:
 
 ```sh
-python3 -m http.server 8080 --directory game
-# then visit http://localhost:8080/
+cd game && python3 -m http.server 8080   # then open http://localhost:8080
 ```
 
-Opening `game/index.html` directly from disk also works. The game makes
-no network requests: every script and style it loads lives under
-`game/`.
+Everything loads from `game/` — scripts, styles and procedural WebAudio sound; no network request is ever made. Deterministic screenshot scenes live at `index.html?demo=hero|frost|abyss|victory`.
 
-Deterministic demo scenes for screenshots are built in:
-`index.html?scene=hero`, `?scene=frost`, `?scene=abyss` and
-`?scene=victory` stage fixed frames of the game.
-
-To produce the make.fun hand-in output locally (Node 22):
+For the make.fun hand-in, `main.ts` (Node 22, standard library only) copies `game/` and `screenshots/` to the output directory and writes `dossier.json`:
 
 ```sh
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
-This copies `game/` and `screenshots/` into `out/` and writes the
-`dossier.json` the judge reads.
-
 ## Architecture
 
-The game's own source is split into files with one clear job each:
+Four engine-style modules, one clear job each:
 
-- **Procedural World & Biome Engine** — `game/maze-generators.js`
-  (seeded randomness, the three generators, breadth-first pathfinding,
-  par and placement maths) and the biome palettes in
-  `game/maze-render.js`.
-- **Tactical AI & Hazard Simulation** — sentry patrols, vision cones
-  and chases, spike cycles and teleporters in `game/maze-game.js`,
-  drawn by the hazard and portal painters in `game/maze-render.js`.
-- **Player Mechanics & Telemetry HUD** — hero movement, click-to-walk,
-  flares, hints, scoring, campaign flow and every HUD, map and records
-  update in `game/maze-game.js`, laid out by `game/index.html` and
-  `game/style.css`.
-- **Procedural Audio & Persistence** — WebAudio synthesis in
-  `game/maze-audio.js`; settings and per-biome records in localStorage.
+- **Procedural World & Biome Engine** — `game/maze-generators.js` (seeded RNG; Recursive Backtracker, Prim's and Braid generators; BFS pathfinding, par computation and entity placement) and `game/maze-render.js` (dimensional biome-tinted walls, lantern fog, hero/sentry/key/portal rendering, the Explorer's Map).
+- **Tactical AI & Hazard Simulation** — inside `game/maze-game.js`: sentry patrol/chase state machines with line-of-sight vision cones, spike-trap cycles, teleporter routing and heart/respawn rules.
+- **Player Mechanics & Telemetry HUD** — also `game/maze-game.js` with `game/index.html` / `game/style.css`: smooth grid movement, click-to-walk, flares and hints, scoring and medals, the 8-chip HUD, objective bar, checklist and records table. `game/demo-scenes.js` stages the deterministic screenshot moments.
+- **Procedural Audio & Persistence** — `game/maze-audio.js` synthesizes every blip (step, gem, key, alert, portal, victory) with WebAudio oscillators; best scores and medals persist in `localStorage`.
 
-`game/demo-scenes.js` stages the four screenshot scenes from fixed
-seeds. `main.ts` is the Node 22 hand-in program: it copies `game/` and
-`screenshots/` to the output directory and writes `dossier.json` with
-the kit's `buildDossier` from `vendor/makefun-game.ts`.
-
-## Verification
-
-The generators were self-tested under Node: 3 generators × 4 sizes ×
-20 seeds (240 mazes), each fully connected with a reachable
-key-to-exit route and zero failures.
+Every generated maze is verified reachable end-to-end (start → key → exit) by a 240-maze self-test across all 3 generators × 4 level sizes × 20 seeds.
