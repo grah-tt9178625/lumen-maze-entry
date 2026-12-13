@@ -1,10 +1,11 @@
-/* LUMEN MAZE — maze-render.js (v3 sprint polish)
+/* LUMEN MAZE — maze-render.js (v3.1 sprint polish)
    Canvas rendering: four biome art directions with dimensional glowing
    walls and corner orbs, torch-lit junctions, a hooded Lumen Warden hero
    with lantern glow and sparkle trail, a vector golden key under a light
-   beam, a swirling EXIT portal with rune ring, faceted gems, warning-
-   striped spike traps, linked teleporter rings, sentries with vision
-   cones, ambient biome motes, particles, fog-of-war lantern light, an
+   beam, a swirling EXIT portal with rune ring guarded by a stone
+   guardian statue, faceted gems, warning-striped spike traps, linked
+   teleporter rings, sentries with vision cones, ambient biome motes,
+   particles, floating score popups, fog-of-war lantern light, an
    animated chevron hint path, and the explorer minimap. */
 'use strict';
 
@@ -211,7 +212,7 @@ function drawPortal(ctx, game, cell, now) {
   ctx.fillStyle = beam;
   ctx.beginPath();
   ctx.moveTo(cx - cell * 0.16, cy); ctx.lineTo(cx + cell * 0.16, cy);
-  ctx.lineTo(cx + cell * 0.46, cy - cell * 1.9); ctx.lineTo(cx - cell * 0.46, cy - cell * 1.9);
+  ctx.lineTo(cx + cell * 0.52, cy - cell * 1.9); ctx.lineTo(cx - cell * 0.52, cy - cell * 1.9);
   ctx.closePath(); ctx.fill();
   var halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, cell * 0.85);
   halo.addColorStop(0, open ? pal.glow + '0.55)' : 'rgba(150,160,220,0.30)');
@@ -249,6 +250,85 @@ function drawPortal(ctx, game, cell, now) {
   ctx.fillStyle = open ? '#ffffff' : '#c9cff5';
   ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 4;
   ctx.fillText('EXIT', cx, cy + cell * 0.66);
+  ctx.shadowBlur = 0;
+}
+
+/* The portal guardian: a stone sentinel statue stationed beside the
+   EXIT — horned helm, glowing eyes that track the hero, a greatsword
+   planted in a rune pedestal. Pure set dressing: it never moves and
+   never blocks the way, but the way out always looks watched. */
+function drawGuardian(ctx, game, cell, now) {
+  var e = game.level.exit, pal = game.palette;
+  var gx = e[0] * cell - cell * 0.10, gy = e[1] * cell + cell * 0.34;
+  var open = game.hasKey;
+  var breathe = Math.sin(now / 800) * cell * 0.012;
+  /* pedestal */
+  ctx.fillStyle = 'rgba(20,22,48,0.9)';
+  ctx.strokeStyle = pal.glow + '0.55)'; ctx.lineWidth = Math.max(1.2, cell * 0.045);
+  ctx.beginPath();
+  ctx.moveTo(gx - cell * 0.34, gy + cell * 0.30);
+  ctx.lineTo(gx + cell * 0.34, gy + cell * 0.30);
+  ctx.lineTo(gx + cell * 0.26, gy + cell * 0.46);
+  ctx.lineTo(gx - cell * 0.26, gy + cell * 0.46);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = pal.accent;
+  ctx.font = Math.round(cell * 0.17) + 'px serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('✧', gx, gy + cell * 0.38);
+  /* stone body */
+  var body = ctx.createLinearGradient(gx, gy - cell * 0.62, gx, gy + cell * 0.30);
+  body.addColorStop(0, '#3d4066'); body.addColorStop(0.55, '#26284a'); body.addColorStop(1, '#14152e');
+  ctx.fillStyle = body;
+  ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = cell * 0.16;
+  ctx.beginPath();
+  ctx.moveTo(gx - cell * 0.30, gy + cell * 0.30);
+  ctx.lineTo(gx - cell * 0.24, gy - cell * 0.18 + breathe);
+  ctx.quadraticCurveTo(gx, gy - cell * 0.30 + breathe, gx + cell * 0.24, gy - cell * 0.18 + breathe);
+  ctx.lineTo(gx + cell * 0.30, gy + cell * 0.30);
+  ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0;
+  /* chest rune */
+  ctx.strokeStyle = open ? pal.glow + '0.95)' : 'rgba(150,160,220,0.5)';
+  ctx.lineWidth = Math.max(1.2, cell * 0.04);
+  ctx.beginPath(); ctx.arc(gx, gy - cell * 0.02 + breathe, cell * 0.10, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(gx, gy - cell * 0.10 + breathe); ctx.lineTo(gx, gy + cell * 0.06 + breathe);
+  ctx.moveTo(gx - cell * 0.07, gy - cell * 0.02 + breathe); ctx.lineTo(gx + cell * 0.07, gy - cell * 0.02 + breathe);
+  ctx.stroke();
+  /* horned helm */
+  ctx.fillStyle = '#2c2e52';
+  ctx.beginPath(); ctx.arc(gx, gy - cell * 0.42 + breathe, cell * 0.20, Math.PI, 0); ctx.fill();
+  ctx.fillRect(gx - cell * 0.20, gy - cell * 0.42 + breathe, cell * 0.40, cell * 0.10);
+  ctx.strokeStyle = '#4a4d80'; ctx.lineWidth = Math.max(1.6, cell * 0.055);
+  ctx.beginPath();
+  ctx.moveTo(gx - cell * 0.18, gy - cell * 0.50 + breathe);
+  ctx.quadraticCurveTo(gx - cell * 0.36, gy - cell * 0.62 + breathe, gx - cell * 0.33, gy - cell * 0.44 + breathe);
+  ctx.moveTo(gx + cell * 0.18, gy - cell * 0.50 + breathe);
+  ctx.quadraticCurveTo(gx + cell * 0.36, gy - cell * 0.62 + breathe, gx + cell * 0.33, gy - cell * 0.44 + breathe);
+  ctx.stroke();
+  /* eyes track the hero */
+  var look = Math.atan2(game.hero.y - e[1], game.hero.x - e[0]);
+  var ex = Math.cos(look) * cell * 0.03, ey = Math.sin(look) * cell * 0.02;
+  ctx.fillStyle = open ? '#ffd75e' : '#ff6b6b';
+  ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = cell * 0.18;
+  ctx.beginPath(); ctx.arc(gx - cell * 0.075 + ex, gy - cell * 0.36 + breathe + ey, Math.max(1.4, cell * 0.032), 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(gx + cell * 0.075 + ex, gy - cell * 0.36 + breathe + ey, Math.max(1.4, cell * 0.032), 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  /* greatsword planted at its side */
+  ctx.strokeStyle = '#cfd6f2'; ctx.lineWidth = Math.max(1.6, cell * 0.05);
+  ctx.beginPath();
+  ctx.moveTo(gx + cell * 0.40, gy - cell * 0.28 + breathe);
+  ctx.lineTo(gx + cell * 0.40, gy + cell * 0.30);
+  ctx.stroke();
+  ctx.strokeStyle = '#ffd75e'; ctx.lineWidth = Math.max(1.4, cell * 0.045);
+  ctx.beginPath();
+  ctx.moveTo(gx + cell * 0.31, gy - cell * 0.20 + breathe);
+  ctx.lineTo(gx + cell * 0.49, gy - cell * 0.20 + breathe);
+  ctx.stroke();
+  ctx.fillStyle = open ? '#ffffff' : '#9aa3d8';
+  ctx.font = 'bold ' + Math.round(cell * 0.17) + 'px sans-serif';
+  ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 3;
+  ctx.fillText('GUARDIAN', gx, gy + cell * 0.58);
   ctx.shadowBlur = 0;
 }
 
@@ -393,11 +473,11 @@ function drawHero(ctx, game, cell, now) {
     ctx.fillStyle = game.palette.glow + a + ')';
     ctx.beginPath(); ctx.arc(p[0] * cell + cell / 2, p[1] * cell + cell / 2, cell * 0.24 * (i + 1) / game.trail.length, 0, Math.PI * 2); ctx.fill();
   });
-  var lantern = ctx.createRadialGradient(hx, hy, 0, hx, hy, cell * 1.5);
-  lantern.addColorStop(0, 'rgba(255,215,94,0.30)');
+  var lantern = ctx.createRadialGradient(hx, hy, 0, hx, hy, cell * 1.7);
+  lantern.addColorStop(0, 'rgba(255,215,94,0.34)');
   lantern.addColorStop(1, 'rgba(255,215,94,0)');
   ctx.fillStyle = lantern;
-  ctx.beginPath(); ctx.arc(hx, hy, cell * 1.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(hx, hy, cell * 1.7, 0, Math.PI * 2); ctx.fill();
   var blink = game.invulnerableUntil > now && Math.floor(now / 90) % 2 === 0;
   var bob = Math.sin(now / 240) * cell * 0.02;
   var grad = ctx.createRadialGradient(hx - cell * 0.12, hy - cell * 0.14 + bob, 0, hx, hy + bob, cell * 0.40);
@@ -479,6 +559,29 @@ function drawParticles(ctx, game, cell, dt) {
   ctx.globalAlpha = 1;
 }
 
+/* Floating score popups: "+150" / "+300" rising from pickups. */
+function spawnPopup(game, x, y, text, color) {
+  game.popups.push({ x: x, y: y, text: text, color: color || '#ffffff', life: 1 });
+  if (game.popups.length > 8) game.popups.shift();
+}
+function drawPopups(ctx, game, cell) {
+  game.popups.forEach(function (p) {
+    var rise = (1 - p.life) * cell * 0.9;
+    var px = p.x * cell + cell / 2, py = p.y * cell + cell * 0.18 - rise;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, p.life * 1.6);
+    ctx.font = 'bold ' + Math.round(cell * 0.38) + 'px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = Math.max(2, cell * 0.07);
+    ctx.strokeStyle = 'rgba(5,5,20,0.85)';
+    ctx.strokeText(p.text, px, py);
+    ctx.fillStyle = p.color;
+    ctx.shadowColor = p.color; ctx.shadowBlur = cell * 0.22;
+    ctx.fillText(p.text, px, py);
+    ctx.restore();
+  });
+}
+
 /* Fog of war: darkness with a soft lantern hole around the hero. */
 function drawFog(ctx, game, cell, W, H) {
   if (!game.fog) return;
@@ -533,10 +636,12 @@ function renderGame(ctx, game, now, dt) {
   drawGems(ctx, game, cell, now);
   drawKey(ctx, game, cell, now);
   drawPortal(ctx, game, cell, now);
+  drawGuardian(ctx, game, cell, now);
   drawHintPath(ctx, game, cell, now);
   drawSentries(ctx, game, cell, now);
   drawHero(ctx, game, cell, now);
   drawParticles(ctx, game, cell, dt);
+  drawPopups(ctx, game, cell);
   drawFog(ctx, game, cell, cell * game.level.w, cell * game.level.h);
   ctx.restore();
 }

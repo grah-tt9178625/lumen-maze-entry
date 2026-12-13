@@ -1,9 +1,12 @@
-/* LUMEN MAZE — maze-game.js
+/* LUMEN MAZE — maze-game.js (v3.1)
    Game state and rules: hero movement with an input queue and smooth
    interpolation, sentry patrol AI, trap/teleporter/gem/key interactions,
-   hearts and scoring, the 4-level biome campaign, HUD wiring, records
-   and medals, pause, and the main animation loop. */
+   floating score popups, hearts and scoring, the 4-level biome
+   campaign, HUD wiring, records and medals, pause, and the main
+   animation loop. */
 'use strict';
+
+var GAME_VERSION = '3.1';
 
 var DIFFICULTIES = [
   { name: 'Sprout', w: 15, h: 11 },
@@ -18,7 +21,7 @@ var game = {
   level: null, palette: biomePalette('ember'), biome: 'ember',
   levelIndex: 0, difficulty: 1, generator: 'dfs',
   hero: { x: 0, y: 0, px: 0, py: 0, dir: 1 },
-  queue: [], trail: [], particles: [],
+  queue: [], trail: [], particles: [], popups: [],
   hasKey: false, gemsTaken: [], gemsGot: 0, trapFlash: {},
   moves: 0, score: 0, hearts: 3, startedAt: 0, elapsed: 0,
   paused: false, finished: false, fog: false,
@@ -41,7 +44,7 @@ function startLevel(levelIndex, keepScore) {
   var diff = DIFFICULTIES[game.difficulty];
   game.level = buildLevel(diff.w, diff.h, game.generator, game.seed + levelIndex * 7919, levelIndex);
   game.hero = { x: 0, y: 0, px: 0, py: 0, dir: 1 };
-  game.queue = []; game.trail = []; game.particles = [];
+  game.queue = []; game.trail = []; game.particles = []; game.popups = [];
   game.hasKey = false; game.gemsGot = 0;
   game.gemsTaken = game.level.gems.map(function () { return false; });
   game.trapFlash = {};
@@ -117,13 +120,15 @@ function onEnterCell() {
       game.score += 150;
       MazeAudio.gem();
       spawnParticles(game, hx, hy, '#4fe3ff', 16);
-      toast('◆ Gem collected! +150');
+      spawnPopup(game, hx, hy, '+150', '#4fe3ff');
+      toast('◆ Gem collected! +150 (' + game.gemsGot + '/' + game.level.gems.length + ')');
     }
   });
   if (!game.hasKey && game.level.key[0] === hx && game.level.key[1] === hy) {
     game.hasKey = true; game.score += 300;
     MazeAudio.key(); setTimeout(function () { MazeAudio.unlock(); }, 340);
     spawnParticles(game, hx, hy, '#ffd75e', 30);
+    spawnPopup(game, hx, hy, '+300', '#ffd75e');
     toast('🗝️ Golden Key found! The portal is open — escape!');
   }
   game.level.traps.forEach(function (t, idx) {
@@ -179,8 +184,10 @@ function moveSentries(now) {
     var heroDist = dist[game.hero.y * game.level.w + game.hero.x];
     var path = null;
     if (heroDist >= 0 && heroDist <= 6) {
+      if (!s.alerted) { MazeAudio.alert(); s.alerted = true; }
       path = bfsPath(game.level.walls, game.level.w, game.level.h, s.x, s.y, game.hero.x, game.hero.y);
     } else {
+      if (heroDist > 9) s.alerted = false;
       if (!s.target || (s.target[0] === s.x && s.target[1] === s.y)) {
         s.target = [Math.floor(Math.random() * game.level.w), Math.floor(Math.random() * game.level.h)];
       }
@@ -191,6 +198,7 @@ function moveSentries(now) {
       s.x = path[1][0]; s.y = path[1][1];
     }
     if (s.x === game.hero.x && s.y === game.hero.y && now >= game.invulnerableUntil && !game.finished) {
+      spawnParticles(game, s.x, s.y, '#ff5252', 18);
       loseHeart('⚔ A sentry caught you! −1 ♥');
     }
   });
@@ -311,6 +319,7 @@ function updateHud() {
   $('threat-sentries').textContent = game.level.sentries.length;
   $('threat-traps').textContent = game.level.traps.length;
   $('threat-tele').textContent = game.level.teleporters.length / 2;
+  $('seed-line').textContent = '#' + game.seed;
   $('footer-status').textContent = game.hasKey ? 'Portal open — run for the light!' : 'Find the key. Mind the spikes. Escape.';
 }
 
@@ -393,6 +402,9 @@ function frame(now) {
     stepHero();
     smoothHero(dt);
     moveSentries(now);
+  }
+  if (!game.paused) {
+    game.popups = game.popups.filter(function (p) { p.life -= dt * 0.0009; return p.life > 0; });
   }
   var ctx = $('maze').getContext('2d');
   renderGame(ctx, game, now, dt);

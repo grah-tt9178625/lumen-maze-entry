@@ -8,13 +8,18 @@ server, no build step, no dependencies, no network — open
 `game/index.html` in a browser and play. Works fully offline, on
 desktop and mobile.
 
+**v3.1 sprint polish:** dimensional glowing walls with corner orbs, a
+beaming EXIT portal watched by a stone guardian statue, floating score
+popups on every pickup, a pulsing key indicator, and a daily-seed line
+in the explorer's panel.
+
 [![make.fun competition](https://make.fun/badge/best-maze-game-20261212-1200.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
 [![make.fun rank](https://make.fun/badge/best-maze-game-20261212-1200/grah-tt9178625/lumen-maze-entry/rank.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
 [![make.fun reward](https://make.fun/badge/best-maze-game-20261212-1200/grah-tt9178625/lumen-maze-entry/reward.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
 
 This game is an entry in the [make.fun best-maze-game bounty](https://make.fun/bounty/best-maze-game-20261212-1200); the source lives at https://github.com/grah-tt9178625/lumen-maze-entry.
 
-![Verdant Ruin escape run: key held, sentry closing in, chevron hint path to the beaming EXIT portal, map 54% explored](screenshots/01-hero.jpg)
+![Verdant Ruin escape run: key held, sentry closing in, chevron hint path to the beaming EXIT portal and its guardian, score popups floating, map 54% explored](screenshots/01-hero.jpg)
 
 ## The campaign
 
@@ -58,16 +63,18 @@ portal**. Finish all four biomes for the campaign trophy. Medals
   ambient motes (rising embers, drifting snow, blinking fireflies,
   twinkling void stars), a hooded Lumen Warden with lantern glow, a
   golden key under a light beam, a swirling EXIT portal with rune
-  ring, faceted gems, warning-striped spike traps, linked teleporter
+  ring watched by a horned guardian statue, faceted gems, floating
+  score popups, warning-striped spike traps, linked teleporter
   rings, and sentries with red vision cones.
 - **Depth that changes routes**: spike traps, a teleporter pair placed
   far apart, sentries that wander then chase within 6 cells (vision
-  cone + alert mark), hearts, key-gated exit, par-based medals and
-  3-star ratings (escape / efficient route / gem haul).
+  cone + alert mark + alert chirp), hearts, key-gated exit, par-based
+  medals and 3-star ratings (escape / efficient route / gem haul).
 - **Explorer's map** that fills in as you go: visited cells bright,
   seen cells dim, key/portal/gem markers once discovered, explored %.
 - **Timed and counted**: live timer, moves vs par, score, hearts,
-  gems, objective tracker, run-progress checklist, level records.
+  gems, objective tracker, run-progress checklist, level records, and
+  the daily seed (same seed, same maze).
 - **Synthesized WebAudio sound** — no audio files. Zero external
   references; renders identically offline everywhere.
 
@@ -95,14 +102,15 @@ using the vendored `vendor/makefun-game.ts` library.
 Source split by job, all under `game/`:
 
 - `index.html` — page structure: HUD, biome/difficulty/generator
-  controls, objective bar, explorer's map, records.
+  controls, objective bar, explorer's map, records, daily seed.
 - `style.css` — the arcane neon layout.
 - `maze-generators.js` — DFS/Prim/Kruskal generators, braid, BFS
   pathfinding, key/gem/trap/teleporter/sentry placement, self-test.
 - `maze-render.js` — biome palettes, dimensional walls with corner
-  orbs, hooded hero, beaming key and EXIT portal, gems, traps,
-  teleporters, sentries with vision cones, ambient motes, particles,
-  fog, chevron hint path, minimap.
+  orbs, hooded hero, beaming key and EXIT portal, guardian statue,
+  gems, traps, teleporters, sentries with vision cones, ambient
+  motes, particles, floating score popups, fog, chevron hint path,
+  minimap.
 - `maze-game.js` — movement queue, sentry AI, hearts/scoring, the
   4-level campaign, medals, 3-star ratings and records, HUD wiring,
   main loop.

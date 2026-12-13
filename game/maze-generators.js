@@ -5,6 +5,8 @@
    Pure logic, no DOM: the same code is exercised by the self-test. */
 'use strict';
 
+var MAZE_ENGINE_VERSION = '3.1';
+
 /* Wall bits per cell. */
 var WALL_N = 1, WALL_E = 2, WALL_S = 4, WALL_W = 8;
 var DIRS = [
@@ -138,6 +140,7 @@ function bfsDistances(walls, w, h, sx, sy) {
 
 /* Breadth-first path as a list of cells, or null. */
 function bfsPath(walls, w, h, sx, sy, tx, ty) {
+  if (sx === tx && sy === ty) return [[sx, sy]];
   var prev = new Int32Array(w * h).fill(-2), queue = [cellIndex(sx, sy, w)];
   prev[queue[0]] = -1;
   for (var head = 0; head < queue.length; head++) {

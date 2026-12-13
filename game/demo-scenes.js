@@ -1,9 +1,10 @@
-/* LUMEN MAZE — demo-scenes.js (v3)
+/* LUMEN MAZE — demo-scenes.js (v3.1)
    Reproducible screenshot scenes via URL parameters
    (?demo=hero|frost|abyss|victory). Each scene starts a real level,
    walks the hero along true BFS routes so the minimap, trail, gems,
    hearts and HUD all reflect genuine play, stages the sentry patrol
-   where a chase would put it, then freezes the frame for the camera.
+   where a chase would put it, floats the score popups a pickup would
+   leave behind, then freezes the frame for the camera.
    Screenshots are real renders of this code. */
 'use strict';
 
@@ -89,6 +90,12 @@ function stageSentryNear(dist) {
   game.seen[s.y * w + s.x] = 1;
 }
 
+/* Reveal a cell on the explorer's map, as if the hero had glimpsed it
+   down a corridor — keeps key/portal markers honest in frame. */
+function revealCell(p) {
+  game.seen[p[1] * game.level.w + p[0]] = 1;
+}
+
 /* Seed the records table so the campaign history shows in frame. */
 function seedRecords(rec) {
   try { localStorage.setItem('lumen-maze-records', JSON.stringify(rec)); } catch (e) { /* optional */ }
@@ -106,8 +113,9 @@ function freezeScene(elapsedMs) {
 }
 
 /* HERO scene: Verdant Ruin escape run — golden key held, portal open and
-   beaming, a sentry closing in with its vision cone on the hero, hint
-   chevrons lit, gems banked, one heart lost, minimap half-filled. */
+   beaming under its guardian statue, a sentry closing in with its vision
+   cone on the hero, hint chevrons lit, score popups floating from the
+   last pickups, gems banked, one heart lost, minimap half-filled. */
 function demoHero() {
   game.seed = 777001; game.difficulty = 1; game.generator = 'dfs';
   $('difficulty').value = '1'; $('generator').value = 'dfs';
@@ -121,10 +129,14 @@ function demoHero() {
   game.hearts = 2;
   game.score += 180;
   stageSentryNear(2);
+  revealCell(game.level.exit);
   showHint();
   game.hintUntil = performance.now() + 600000;
   spawnParticles(game, game.hero.x, game.hero.y, '#ffd75e', 26);
   spawnParticles(game, game.hero.x, game.hero.y, '#a8ffb0', 14);
+  game.popups.push({ x: game.hero.x, y: game.hero.y, text: '+300', color: '#ffd75e', life: 0.92 });
+  var back = game.trail[Math.max(0, game.trail.length - 5)] || [game.hero.x, game.hero.y];
+  game.popups.push({ x: back[0], y: back[1], text: '+150', color: '#4fe3ff', life: 0.62 });
   freezeScene(107200);
 }
 
@@ -139,9 +151,11 @@ function demoFrost() {
   walkAlong(pathTo(game.level.key[0], game.level.key[1]), 0.70);
   game.score += 240;
   stageSentryNear(4);
+  revealCell(game.level.key);
   showHint();
   game.hintUntil = performance.now() + 600000;
   spawnParticles(game, game.hero.x, game.hero.y, '#b7f6ff', 16);
+  game.popups.push({ x: game.hero.x, y: game.hero.y, text: '+150', color: '#4fe3ff', life: 0.85 });
   freezeScene(63500);
 }
 
@@ -157,9 +171,11 @@ function demoAbyss() {
   gemDetours(4);
   walkAlong(pathTo(game.level.key[0], game.level.key[1]), 0.30);
   stageSentryNear(5);
+  revealCell(game.level.key);
   showHint();
   game.hintUntil = performance.now() + 600000;
   game.score += 610;
+  game.popups.push({ x: game.hero.x, y: game.hero.y, text: '+150', color: '#4fe3ff', life: 0.8 });
   freezeScene(118900);
 }
 

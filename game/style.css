@@ -38,7 +38,11 @@ body {
 .hud-box strong { font-size: 20px; font-variant-numeric: tabular-nums; }
 .hud-box.hearts strong { color: #ff6b81; letter-spacing: 2px; }
 .hud-box.keybox strong { color: var(--gold); font-size: 15px; }
-.hud-box.keybox.unlocked { border-color: var(--gold); box-shadow: 0 0 18px rgba(255,215,94,.55); background: linear-gradient(180deg,#3a2f10,#241c08); }
+.hud-box.keybox.unlocked { border-color: var(--gold); background: linear-gradient(180deg,#3a2f10,#241c08); animation: keyPulse 1.6s ease-in-out infinite; }
+@keyframes keyPulse {
+  0%, 100% { box-shadow: 0 0 16px rgba(255,215,94,.5); }
+  50% { box-shadow: 0 0 30px rgba(255,215,94,.95); }
+}
 
 /* ---------- layout / panels ---------- */
 #layout { display: grid; grid-template-columns: 272px 1fr 316px; gap: 12px; align-items: start; }
@@ -55,9 +59,10 @@ body {
   display: block; width: 100%; text-align: left; cursor: pointer;
   background: #12122c; color: var(--text); border: 1px solid var(--line); border-radius: 10px;
   padding: 8px 10px; font-size: 14px; font-weight: 600;
+  transition: border-color .18s, background .18s, transform .18s;
 }
 .biome-btn small { display: block; color: var(--muted); font-weight: 400; font-size: 11px; margin-top: 2px; }
-.biome-btn:hover { border-color: #565ab0; }
+.biome-btn:hover { border-color: #565ab0; transform: translateX(2px); }
 .biome-btn.active { border-color: var(--gold); box-shadow: 0 0 12px rgba(255,215,94,.35); background: #1c1a3a; }
 .biome-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; }
 .biome-dot.ember { background: var(--ember); box-shadow: 0 0 8px var(--ember); }
@@ -74,8 +79,10 @@ select {
 button {
   background: #1b1c42; color: var(--text); border: 1px solid #3a3d80; border-radius: 9px;
   padding: 8px 10px; font-size: 13px; cursor: pointer; flex: 1;
+  transition: background .15s, transform .1s;
 }
 button:hover { background: #25265a; }
+button:active { transform: scale(.97); }
 button.primary { background: linear-gradient(135deg,#ffd75e,#ff9a3c); color: #241300; font-weight: 800; border: none; box-shadow: 0 4px 16px rgba(255,154,60,.45); }
 .howto { margin-left: 17px; font-size: 12.5px; line-height: 1.55; color: #dfe2ff; }
 .legend { list-style: none; font-size: 12.5px; line-height: 1.9; color: #dfe2ff; }
@@ -140,6 +147,8 @@ button.primary { background: linear-gradient(135deg,#ffd75e,#ff9a3c); color: #24
 #records th, #records td { border-bottom: 1px solid #23234e; padding: 5px 4px; text-align: left; }
 #records th { color: var(--muted); font-size: 11px; letter-spacing: 1px; }
 .threats { list-style: none; font-size: 13px; line-height: 1.8; }
+.seedline { font-size: 12px; color: var(--muted); margin-top: 8px; letter-spacing: .3px; }
+.seedline b { color: var(--gold); font-variant-numeric: tabular-nums; }
 .tip { font-size: 12px; color: var(--muted); line-height: 1.6; margin-top: 10px; background: #10102a; border: 1px solid #23234e; border-radius: 9px; padding: 9px; }
 #footer { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 11.5px; padding: 9px 2px 4px; }
 #footer-status { color: #cfd3ff; }
