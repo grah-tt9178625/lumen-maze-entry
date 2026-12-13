@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="LUMEN MAZE — a 4-biome, 4-level roguelike maze game: find the golden key, grab gems, dodge traps and sentries, and escape through the portal. Fully offline, no dependencies.">
-<title>LUMEN MAZE — 4 Biomes, 4 Levels, Traps, Sentries, Medals &amp; One Golden Key</title>
+<meta name="description" content="LUMEN MAZE — a 4-biome, 4-level roguelike maze game: find the golden key, grab gems, dodge traps and sentries, burn Flares to freeze patrols, and escape through the portal. Fully offline, no dependencies.">
+<title>LUMEN MAZE — 4 Biomes, 4 Levels, Traps, Sentries, Flares, Medals &amp; One Golden Key</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,7 +14,7 @@
       <div class="logo">✦</div>
       <div>
         <h1>LUMEN MAZE</h1>
-        <p>4 Biomes · 4 Levels · Traps, Sentries, Medals &amp; One Golden Key</p>
+        <p>4 Biomes · 4 Levels · Traps, Sentries, Flares, Medals &amp; One Golden Key</p>
       </div>
     </div>
     <div class="hud">
@@ -24,14 +24,14 @@
       <div class="hud-box"><span class="hud-label">SCORE</span><strong id="hud-score">0</strong></div>
       <div class="hud-box hearts"><span class="hud-label">HEARTS</span><strong id="hud-hearts">♥♥♥</strong></div>
       <div class="hud-box"><span class="hud-label">GEMS</span><strong id="hud-gems">◆ 0/0</strong></div>
+      <div class="hud-box flarebox" id="hud-flarebox"><span class="hud-label">FLARE</span><strong id="hud-flare">✸ ×3</strong></div>
       <div class="hud-box keybox" id="hud-keybox"><span class="hud-label">KEY</span><strong id="hud-key">🔒 LOCKED</strong></div>
     </div>
   </header>
 
   <main id="layout">
     <aside id="panel-left" class="panel">
-      <h2>🗺️ Choose Your Descent</h2>
-      <p class="panel-sub">Every biome re-skins the labyrinth and raises the stakes.</p>
+      <h2>🗺️ Descent</h2>
       <div id="biome-grid">
         <button class="biome-btn active" data-biome="ember"><span class="biome-dot ember"></span>Ember Crypt<small>Level 1 · torches &amp; embers</small></button>
         <button class="biome-btn" data-biome="frost"><span class="biome-dot frost"></span>Frost Vault<small>Level 2 · ice &amp; aurora</small></button>
@@ -39,51 +39,18 @@
         <button class="biome-btn" data-biome="abyss"><span class="biome-dot abyss"></span>Abyssal Void<small>Level 4 · stars &amp; void</small></button>
       </div>
 
-      <label class="field-label" for="difficulty">Difficulty</label>
-      <select id="difficulty">
-        <option value="0">Sprout — 15 × 11</option>
-        <option value="1" selected>Wanderer — 23 × 17</option>
-        <option value="2">Labyrinth — 31 × 23</option>
-        <option value="3">Abyss — 43 × 31</option>
-      </select>
-
-      <label class="field-label" for="generator">Maze Generator</label>
-      <select id="generator">
-        <option value="dfs" selected>Depth-First — winding rivers</option>
-        <option value="prim">Prim's — many short branches</option>
-        <option value="kruskal">Kruskal's — even web</option>
-      </select>
-
+      <button id="btn-new" class="primary wide">▶ New Maze</button>
+      <button id="btn-flare" class="flare-btn wide">✸ Flare ×3 (Space)</button>
       <div class="btn-row">
-        <button id="btn-new" class="primary">▶ New Maze</button>
         <button id="btn-hint">✦ Hint (H)</button>
+        <button id="btn-fog">◐ Fog (F)</button>
       </div>
       <div class="btn-row">
-        <button id="btn-fog">◐ Fog (F)</button>
         <button id="btn-pause">⏸ Pause (P)</button>
         <button id="btn-sound">♪ Sound (M)</button>
       </div>
-
-      <h3>How to escape</h3>
-      <ol class="howto">
-        <li><b>Find the golden key</b> — hidden far from both doors.</li>
-        <li><b>Grab gems</b> for score; greedy routes cost time.</li>
-        <li><b>Dodge traps &amp; sentries</b> — each hit costs a heart.</li>
-        <li><b>Ride teleporters</b> to cut across the labyrinth.</li>
-        <li><b>Escape through the portal</b> before your hearts run out.</li>
-      </ol>
-
-      <h3>Legend</h3>
-      <ul class="legend">
-        <li><span class="sw hero-sw"></span> You — the Lumen Warden</li>
-        <li><span class="sw key-sw"></span> Golden Key</li>
-        <li><span class="sw portal-sw"></span> Exit Portal (locked)</li>
-        <li><span class="sw gem-sw"></span> Gem (+150 pts)</li>
-        <li><span class="sw trap-sw"></span> Spike Trap (−1 ♥)</li>
-        <li><span class="sw tele-sw"></span> Teleporter pair</li>
-        <li><span class="sw sentry-sw"></span> Sentry patrol (−1 ♥)</li>
-      </ul>
-      <p class="keys">Move: <b>←↑↓→ / WASD</b> · Hint <b>H</b> · Fog <b>F</b> · New <b>N</b> · Restart <b>R</b></p>
+      <button id="btn-settings" class="wide">⚙ Settings</button>
+      <p class="keys">Move <b>←↑↓→ / WASD</b> · Flare <b>Space</b> · Hint <b>H</b> · Fog <b>F</b></p>
     </aside>
 
     <section id="stage">
@@ -94,7 +61,7 @@
         <span id="biome-badge">EMBER CRYPT</span>
       </div>
       <div id="canvas-wrap">
-        <canvas id="maze" width="960" height="700"></canvas>
+        <canvas id="maze" width="1000" height="720"></canvas>
         <div id="overlay" class="hidden">
           <div id="overlay-card">
             <div id="overlay-medal">🏆</div>
@@ -118,13 +85,13 @@
 
     <aside id="panel-right" class="panel">
       <h2>🧭 Explorer's Map</h2>
-      <p class="panel-sub">The map fills in as you explore.</p>
-      <canvas id="minimap" width="300" height="220"></canvas>
+      <p class="panel-sub">The map fills as you explore.</p>
+      <canvas id="minimap" width="300" height="140"></canvas>
       <div class="map-stats">
         <span>Explored <b id="map-explored">0%</b></span>
         <span>Par <b id="map-par">0</b> steps</span>
       </div>
-      <p class="seedline">🎲 Daily Seed <b id="seed-line">#20261213</b> · same seed, same maze</p>
+      <p class="seedline">🎲 Daily Seed <b id="seed-line">#20261213</b></p>
 
       <h3>Run Progress</h3>
       <div class="progress-track"><div id="run-progress"></div></div>
@@ -152,15 +119,62 @@
         <li>▲ Spike traps armed: <b id="threat-traps">0</b></li>
         <li>◎ Teleporter pairs: <b id="threat-tele">0</b></li>
       </ul>
-      <p class="tip">💡 <b>Tip:</b> Press <b>H</b> for a glowing path to your objective. Fog mode hides the maze beyond your lantern light — the minimap still remembers where you've been.</p>
+      <p class="tip">💡 <b>Tip:</b> <b>Space</b> = Flare (sentries freeze 2 s). <b>H</b> lights the path.</p>
     </aside>
   </main>
 
   <footer id="footer">
-    <span>LUMEN MAZE v3.1 — an original offline maze game · 3 generators · 4 biomes · 4 levels · traps, teleporters, sentries &amp; medals</span>
+    <span>LUMEN MAZE v3.2 — an original offline maze game · 3 generators · 4 biomes · 4 levels · lantern fog, Flares, traps, teleporters, sentries &amp; medals</span>
     <span id="footer-status">Find the key. Mind the spikes. Escape.</span>
   </footer>
 </div>
+
+<div id="settings-modal" class="hidden" role="dialog" aria-label="Settings">
+  <div id="settings-card">
+    <div id="settings-head">
+      <h2>⚙ Settings</h2>
+      <button id="btn-settings-close">✕ Close</button>
+    </div>
+
+    <label class="field-label" for="difficulty">Difficulty</label>
+    <select id="difficulty">
+      <option value="0">Sprout — 15 × 11</option>
+      <option value="1" selected>Wanderer — 23 × 17</option>
+      <option value="2">Labyrinth — 31 × 23</option>
+      <option value="3">Abyss — 43 × 31</option>
+    </select>
+
+    <label class="field-label" for="generator">Maze Generator</label>
+    <select id="generator">
+      <option value="dfs" selected>Depth-First — winding rivers</option>
+      <option value="prim">Prim's — many short branches</option>
+      <option value="kruskal">Kruskal's — even web</option>
+    </select>
+
+    <h3>How to escape</h3>
+    <ol class="howto">
+      <li><b>Find the golden key</b> — hidden far from both doors; its beam shines through the fog.</li>
+      <li><b>Grab gems</b> for score; greedy routes cost time.</li>
+      <li><b>Dodge traps &amp; sentries</b> — each hit costs a heart.</li>
+      <li><b>Burn a Flare</b> (Space, ×3 per run) to flood the fog with light and freeze sentries for 2 s.</li>
+      <li><b>Ride teleporters</b> to cut across the labyrinth.</li>
+      <li><b>Escape through the portal</b> before your hearts run out.</li>
+    </ol>
+
+    <h3>Legend</h3>
+    <ul class="legend">
+      <li><span class="sw hero-sw"></span> You — the Lumen Warden</li>
+      <li><span class="sw key-sw"></span> Golden Key</li>
+      <li><span class="sw portal-sw"></span> Exit Portal (locked)</li>
+      <li><span class="sw gem-sw"></span> Gem (+150 pts)</li>
+      <li><span class="sw trap-sw"></span> Spike Trap (−1 ♥)</li>
+      <li><span class="sw tele-sw"></span> Teleporter pair</li>
+      <li><span class="sw sentry-sw"></span> Sentry patrol (−1 ♥, frozen by Flare ❄)</li>
+    </ul>
+    <p class="keys">Move: <b>←↑↓→ / WASD</b> · Flare <b>Space</b> · Hint <b>H</b> · Fog <b>F</b> · Pause <b>P</b> · New <b>N</b> · Restart <b>R</b> · Sound <b>M</b></p>
+  </div>
+</div>
+
 <script src="maze-generators.js"></script>
 <script src="maze-audio.js"></script>
 <script src="maze-render.js"></script>

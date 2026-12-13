@@ -1,4 +1,4 @@
-/* LUMEN MAZE — maze-audio.js
+/* LUMEN MAZE — maze-audio.js (v3.2 sprint)
    Tiny synthesized sound effects via WebAudio. No audio files, so the game
    stays fully offline. Every effect is a short oscillator envelope. */
 'use strict';
@@ -34,6 +34,13 @@ var MazeAudio = (function () {
     hurt: function () { tone(200, 0.2, 'square', 0.12, 70); },
     alert: function () { tone(740, 0.09, 'square', 0.07, 988); },
     unlock: function () { tone(660, 0.15, 'triangle', 0.12, 990); },
+    /* Flare: a bright whoosh up, a crystalline ping, then a soft freeze
+       shimmer as the sentries lock in place. */
+    flare: function () {
+      tone(240, 0.30, 'sine', 0.14, 1800);
+      setTimeout(function () { tone(1568, 0.20, 'triangle', 0.12); }, 90);
+      setTimeout(function () { tone(2093, 0.34, 'sine', 0.07, 1175); }, 170);
+    },
     win: function () { [523, 659, 784, 1047, 1319].forEach(function (f, i) { setTimeout(function () { tone(f, 0.3, 'triangle', 0.13); }, i * 110); }); },
     lose: function () { [392, 330, 262, 196].forEach(function (f, i) { setTimeout(function () { tone(f, 0.28, 'sawtooth', 0.09); }, i * 140); }); },
     toggleMute: function () { muted = !muted; return muted; },

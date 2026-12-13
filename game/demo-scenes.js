@@ -1,10 +1,12 @@
-/* LUMEN MAZE — demo-scenes.js (v3.1)
+/* LUMEN MAZE — demo-scenes.js (v3.2 sprint)
    Reproducible screenshot scenes via URL parameters
    (?demo=hero|frost|abyss|victory). Each scene starts a real level,
    walks the hero along true BFS routes so the minimap, trail, gems,
    hearts and HUD all reflect genuine play, stages the sentry patrol
    where a chase would put it, floats the score popups a pickup would
-   leave behind, then freezes the frame for the camera.
+   leave behind, then freezes the frame for the camera. Lantern fog is
+   ON in every scene; the hero scene is staged mid-Flare — wide lit
+   radius, pulse rings, and a sentry frozen solid with its ❄ mark.
    Screenshots are real renders of this code. */
 'use strict';
 
@@ -90,6 +92,22 @@ function stageSentryNear(dist) {
   game.seen[s.y * w + s.x] = 1;
 }
 
+/* Stage a burning Flare exactly as activateFlare leaves it — one charge
+   spent, wide reveal marked on the map, every sentry frozen — but held
+   open for the camera instead of expiring after 2 s. */
+function stageFlare() {
+  var now = performance.now();
+  game.flareCharges = FLARE_CHARGES_PER_RUN - 1;
+  game.flareStartedAt = now - 320;
+  game.flareUntil = now + 600000;
+  var w = game.level.w, h = game.level.h;
+  for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+    var d = Math.sqrt(Math.pow(x - game.hero.x, 2) + Math.pow(y - game.hero.y, 2));
+    if (d <= FLARE_REVEAL_RADIUS) game.seen[y * w + x] = 1;
+  }
+  game.level.sentries.forEach(function (s) { s.frozenUntil = game.flareUntil; s.cooldown = game.flareUntil; });
+}
+
 /* Reveal a cell on the explorer's map, as if the hero had glimpsed it
    down a corridor — keeps key/portal markers honest in frame. */
 function revealCell(p) {
@@ -110,16 +128,22 @@ function freezeScene(elapsedMs) {
   $('run-progress').style.transition = 'none';
   $('toast').classList.add('hidden');
   updateHud();
+  /* paint one frame synchronously so a headless camera never catches
+     a blank canvas before the first animation frame */
+  renderGame($('maze').getContext('2d'), game, performance.now(), 16);
+  renderMinimap($('minimap').getContext('2d'), game);
 }
 
-/* HERO scene: Verdant Ruin escape run — golden key held, portal open and
-   beaming under its guardian statue, a sentry closing in with its vision
-   cone on the hero, hint chevrons lit, score popups floating from the
-   last pickups, gems banked, one heart lost, minimap half-filled. */
+/* HERO scene: Verdant Ruin escape run in lantern fog, caught mid-Flare —
+   golden key held, portal open and beaming under its guardian statue,
+   chevron hint path lit through the dark, a sentry frozen solid beside
+   the hero with its ❄ mark, score popups floating from the last
+   pickups, all 9 gems banked, one heart lost, map 54% explored. */
 function demoHero() {
   game.seed = 777001; game.difficulty = 1; game.generator = 'dfs';
   $('difficulty').value = '1'; $('generator').value = 'dfs';
   startLevel(2, false);
+  game.fog = true;
   seedRecords({ ember: { ms: 58200, medal: '🥇' }, frost: { ms: 74100, medal: '🥈' } });
   gemDetours(3);
   walkAlong(pathTo(game.level.key[0], game.level.key[1]), 1);
@@ -132,6 +156,7 @@ function demoHero() {
   revealCell(game.level.exit);
   showHint();
   game.hintUntil = performance.now() + 600000;
+  stageFlare();
   spawnParticles(game, game.hero.x, game.hero.y, '#ffd75e', 26);
   spawnParticles(game, game.hero.x, game.hero.y, '#a8ffb0', 14);
   game.popups.push({ x: game.hero.x, y: game.hero.y, text: '+300', color: '#ffd75e', life: 0.92 });
@@ -140,12 +165,14 @@ function demoHero() {
   freezeScene(107200);
 }
 
-/* FROST scene: Frost Vault key hunt — the golden key beams ahead, spike
-   traps and the teleporter pair in frame, hint path lit, snow drifting. */
+/* FROST scene: Frost Vault key hunt in lantern fog — the golden key
+   beams ahead through the dark, spike traps and the teleporter pair in
+   frame, hint path lit, snow drifting, Flares still ×3. */
 function demoFrost() {
   game.seed = 9320898; game.difficulty = 1; game.generator = 'prim';
   $('difficulty').value = '1'; $('generator').value = 'prim';
   startLevel(1, false);
+  game.fog = true;
   seedRecords({ ember: { ms: 58200, medal: '🥇' } });
   gemDetours(5);
   walkAlong(pathTo(game.level.key[0], game.level.key[1]), 0.70);
@@ -159,12 +186,13 @@ function demoFrost() {
   freezeScene(63500);
 }
 
-/* ABYSS scene: the largest maze (43×31, Kruskal's) with the chevron hint
-   path burning across the void and stars twinkling. */
+/* ABYSS scene: the largest maze (43×31, Kruskal's) in lantern fog, the
+   chevron hint path burning across the void and stars twinkling. */
 function demoAbyss() {
   game.seed = 909090; game.difficulty = 3; game.generator = 'kruskal';
   $('difficulty').value = '3'; $('generator').value = 'kruskal';
   startLevel(3, false);
+  game.fog = true;
   seedRecords({ ember: { ms: 58200, medal: '🥇' }, frost: { ms: 74100, medal: '🥈' }, verdant: { ms: 96300, medal: '🥇' } });
   var path = pathTo(game.level.key[0], game.level.key[1]);
   walkAlong(path, 0.30);
@@ -185,6 +213,7 @@ function demoVictory() {
   game.seed = 23770; game.difficulty = 1; game.generator = 'dfs';
   $('difficulty').value = '1'; $('generator').value = 'dfs';
   startLevel(1, false);
+  game.fog = true;
   seedRecords({ ember: { ms: 58200, medal: '🥇' } });
   cheapGemDetours(game.level.key[0], game.level.key[1], 34);
   walkAlong(pathTo(game.level.key[0], game.level.key[1]), 1);
@@ -199,6 +228,8 @@ function demoVictory() {
   $('toast').classList.add('hidden');
   game.paused = true;
   updateHud();
+  renderGame($('maze').getContext('2d'), game, performance.now(), 16);
+  renderMinimap($('minimap').getContext('2d'), game);
 }
 
 (function applyDemoScene() {

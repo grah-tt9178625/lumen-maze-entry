@@ -1,12 +1,14 @@
-/* LUMEN MAZE — maze-game.js (v3.1)
+/* LUMEN MAZE — maze-game.js (v3.2 sprint)
    Game state and rules: hero movement with an input queue and smooth
    interpolation, sentry patrol AI, trap/teleporter/gem/key interactions,
-   floating score popups, hearts and scoring, the 4-level biome
-   campaign, HUD wiring, records and medals, pause, and the main
-   animation loop. */
+   the Flare tactical item (wide light pulse + 2 s sentry freeze, 3
+   charges per run), floating score popups, hearts and scoring, the
+   4-level biome campaign, HUD wiring, records and medals, pause, the
+   settings drawer, and the main animation loop. Lantern fog of war is
+   ON by default; F toggles it. */
 'use strict';
 
-var GAME_VERSION = '3.1';
+var GAME_VERSION = '3.2';
 
 var DIFFICULTIES = [
   { name: 'Sprout', w: 15, h: 11 },
@@ -16,6 +18,9 @@ var DIFFICULTIES = [
 ];
 var BIOME_ORDER = ['ember', 'frost', 'verdant', 'abyss'];
 var LEVEL_DIFFICULTY = [1, 1, 2, 3];
+var FLARE_CHARGES_PER_RUN = 3;
+var FLARE_FREEZE_MS = 2000;
+var FLARE_REVEAL_RADIUS = 7;
 
 var game = {
   level: null, palette: biomePalette('ember'), biome: 'ember',
@@ -24,7 +29,8 @@ var game = {
   queue: [], trail: [], particles: [], popups: [],
   hasKey: false, gemsTaken: [], gemsGot: 0, trapFlash: {},
   moves: 0, score: 0, hearts: 3, startedAt: 0, elapsed: 0,
-  paused: false, finished: false, fog: false,
+  paused: false, finished: false, fog: true,
+  flareCharges: FLARE_CHARGES_PER_RUN, flareUntil: 0, flareStartedAt: 0,
   hintPath: null, hintUntil: 0, invulnerableUntil: 0,
   visited: null, seen: null, cell: 24, seed: 20261213
 };
@@ -49,6 +55,7 @@ function startLevel(levelIndex, keepScore) {
   game.gemsTaken = game.level.gems.map(function () { return false; });
   game.trapFlash = {};
   game.moves = 0; game.hearts = 3;
+  game.flareCharges = FLARE_CHARGES_PER_RUN; game.flareUntil = 0; game.flareStartedAt = 0;
   if (!keepScore) game.score = 0;
   game.elapsed = 0; game.startedAt = performance.now();
   game.paused = false; game.finished = false;
@@ -64,13 +71,40 @@ function startLevel(levelIndex, keepScore) {
 
 function restartLevel() { startLevel(game.levelIndex, true); }
 
+/* The hero's lantern lights the cells it stands on (visited) and
+   glimpses a 5×5 patch around them (seen) — the explorer's map and the
+   fog both read this real exploration progress. */
 function markExplored() {
   var w = game.level.w, h = game.level.h, hx = game.hero.x, hy = game.hero.y;
   game.visited[hy * w + hx] = 1;
-  for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+  for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) {
     var x = hx + dx, y = hy + dy;
     if (inBounds(x, y, w, h)) game.seen[y * w + x] = 1;
   }
+}
+
+/* ---------- the Flare: light pulse + sentry freeze ---------- */
+
+function activateFlare() {
+  var now = performance.now();
+  if (game.finished || game.paused) return;
+  if (game.flareCharges <= 0) { toast('✸ No Flares left this run'); MazeAudio.bump(); return; }
+  if (now < game.flareUntil) return;
+  game.flareCharges--;
+  game.flareStartedAt = now;
+  game.flareUntil = now + FLARE_FREEZE_MS;
+  var w = game.level.w, h = game.level.h;
+  for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+    var d = Math.sqrt(Math.pow(x - game.hero.x, 2) + Math.pow(y - game.hero.y, 2));
+    if (d <= FLARE_REVEAL_RADIUS) game.seen[y * w + x] = 1;
+  }
+  game.level.sentries.forEach(function (s) { s.frozenUntil = game.flareUntil; s.cooldown = game.flareUntil; });
+  MazeAudio.flare();
+  spawnParticles(game, game.hero.x, game.hero.y, '#ffe98a', 34);
+  spawnParticles(game, game.hero.x, game.hero.y, '#ffffff', 16);
+  spawnPopup(game, game.hero.x, game.hero.y, 'FLARE!', '#ffe98a');
+  toast('✸ Flare! Sentries frozen for 2 s (' + game.flareCharges + ' left)');
+  updateHud();
 }
 
 /* ---------- movement ---------- */
@@ -172,12 +206,14 @@ function loseHeart(message) {
   updateHud();
 }
 
-/* ---------- sentry AI: wander toward random far targets, chase when close ---------- */
+/* ---------- sentry AI: wander toward random far targets, chase when close.
+   A burning Flare freezes every sentry solid: no movement, no catch. ---------- */
 
 function moveSentries(now) {
   game.level.sentries.forEach(function (s) {
     s.px += (s.x - s.px) * 0.08;
     s.py += (s.y - s.py) * 0.08;
+    if (now < (s.frozenUntil || 0)) return;
     if (now < s.cooldown) return;
     s.cooldown = now + 420;
     var dist = bfsDistances(game.level.walls, game.level.w, game.level.h, s.x, s.y);
@@ -294,6 +330,9 @@ function updateHud() {
   $('hud-score').textContent = game.score.toLocaleString();
   $('hud-hearts').textContent = '♥'.repeat(Math.max(0, game.hearts)) + '♡'.repeat(Math.max(0, 3 - game.hearts));
   $('hud-gems').textContent = '◆ ' + game.gemsGot + '/' + game.level.gems.length;
+  $('hud-flare').textContent = '✸ ×' + game.flareCharges;
+  $('hud-flarebox').classList.toggle('spent', game.flareCharges <= 0);
+  $('btn-flare').textContent = '✸ Flare ×' + game.flareCharges + ' (Space)';
   $('hud-key').textContent = game.hasKey ? '🗝️ KEY HELD' : '🔒 LOCKED';
   $('hud-keybox').classList.toggle('unlocked', game.hasKey);
   $('biome-badge').textContent = game.palette.name;
@@ -345,6 +384,12 @@ function syncBiomeButtons() {
     btn.classList.toggle('active', btn.dataset.biome === game.biome);
   });
 }
+function toggleFog() {
+  game.fog = !game.fog;
+  toast(game.fog ? '◐ Lantern fog ON — trust your light' : '◐ Fog of war OFF');
+}
+function openSettings() { $('settings-modal').classList.remove('hidden'); }
+function closeSettings() { $('settings-modal').classList.add('hidden'); }
 
 function bindControls() {
   document.addEventListener('keydown', function (ev) {
@@ -352,11 +397,13 @@ function bindControls() {
     var map = { arrowup: 'up', w: 'up', arrowright: 'right', d: 'right', arrowdown: 'down', s: 'down', arrowleft: 'left', a: 'left' };
     if (map[k]) { queueMove(map[k]); ev.preventDefault(); }
     else if (k === 'h') showHint();
-    else if (k === 'f') { game.fog = !game.fog; toast(game.fog ? '◐ Fog of war ON — trust your lantern' : '◐ Fog of war OFF'); }
+    else if (k === 'f') toggleFog();
+    else if (k === ' ') { activateFlare(); ev.preventDefault(); }
     else if (k === 'n') startLevel(game.levelIndex, false);
     else if (k === 'r') restartLevel();
-    else if (k === 'p' || k === ' ') { togglePause(); ev.preventDefault(); }
+    else if (k === 'p') togglePause();
     else if (k === 'm') toast(MazeAudio.toggleMute() ? '♪ Sound muted' : '♪ Sound on');
+    else if (k === 'escape') closeSettings();
   });
   document.querySelectorAll('#dpad button').forEach(function (btn) {
     btn.addEventListener('click', function () { queueMove(btn.dataset.dir); });
@@ -371,9 +418,13 @@ function bindControls() {
   }, { passive: true });
   $('btn-new').addEventListener('click', function () { startLevel(game.levelIndex, false); });
   $('btn-hint').addEventListener('click', showHint);
-  $('btn-fog').addEventListener('click', function () { game.fog = !game.fog; toast(game.fog ? '◐ Fog of war ON' : '◐ Fog of war OFF'); });
+  $('btn-flare').addEventListener('click', activateFlare);
+  $('btn-fog').addEventListener('click', toggleFog);
   $('btn-pause').addEventListener('click', togglePause);
   $('btn-sound').addEventListener('click', function () { toast(MazeAudio.toggleMute() ? '♪ Sound muted' : '♪ Sound on'); });
+  $('btn-settings').addEventListener('click', openSettings);
+  $('btn-settings-close').addEventListener('click', closeSettings);
+  $('settings-modal').addEventListener('click', function (ev) { if (ev.target === $('settings-modal')) closeSettings(); });
   $('btn-next').addEventListener('click', function () {
     if (game.levelIndex < 3 && game.hearts > 0) startLevel(game.levelIndex + 1, true);
     else startLevel(0, false);

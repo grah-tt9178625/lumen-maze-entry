@@ -1,11 +1,11 @@
-/* LUMEN MAZE — maze-generators.js
+/* LUMEN MAZE — maze-generators.js (v3.2 sprint)
    Three procedural maze generators (depth-first search, Prim's, Kruskal's),
    a braid pass that knocks down extra walls for loops, BFS pathfinding,
    and the placement logic for the key, gems, traps, teleporters and sentries.
    Pure logic, no DOM: the same code is exercised by the self-test. */
 'use strict';
 
-var MAZE_ENGINE_VERSION = '3.1';
+var MAZE_ENGINE_VERSION = '3.2';
 
 /* Wall bits per cell. */
 var WALL_N = 1, WALL_E = 2, WALL_S = 4, WALL_W = 8;
@@ -236,7 +236,8 @@ function buildLevel(w, h, generatorName, seed, levelIndex) {
     taken[cellIndex(a[0], a[1], w)] = 1; taken[cellIndex(b[0], b[1], w)] = 1;
   }
 
-  /* Sentries start far from the entrance and patrol by BFS wandering. */
+  /* Sentries start far from the entrance and patrol by BFS wandering.
+     frozenUntil is the Flare stun timer (0 = free to move). */
   var sentryCount = levelIndex, sentries = [];
   var farCells = [];
   for (var sy = 0; sy < h; sy++) for (var sx = 0; sx < w; sx++) {
@@ -245,7 +246,7 @@ function buildLevel(w, h, generatorName, seed, levelIndex) {
   }
   shuffle(farCells, rng);
   for (var s2 = 0; s2 < Math.min(sentryCount, farCells.length); s2++) {
-    sentries.push({ x: farCells[s2][0], y: farCells[s2][1], px: farCells[s2][0], py: farCells[s2][1], target: null, cooldown: 0 });
+    sentries.push({ x: farCells[s2][0], y: farCells[s2][1], px: farCells[s2][0], py: farCells[s2][1], target: null, cooldown: 0, frozenUntil: 0 });
   }
 
   var parPath = bfsPath(walls, w, h, start[0], start[1], key[0], key[1]);

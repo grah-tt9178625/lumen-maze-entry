@@ -1,20 +1,24 @@
-/* LUMEN MAZE — maze-render.js (v3.1 sprint polish)
-   Canvas rendering: four biome art directions with dimensional glowing
-   walls and corner orbs, torch-lit junctions, a hooded Lumen Warden hero
-   with lantern glow and sparkle trail, a vector golden key under a light
-   beam, a swirling EXIT portal with rune ring guarded by a stone
-   guardian statue, faceted gems, warning-striped spike traps, linked
-   teleporter rings, sentries with vision cones, ambient biome motes,
-   particles, floating score popups, fog-of-war lantern light, an
-   animated chevron hint path, and the explorer minimap. */
+/* LUMEN MAZE — maze-render.js (v3.2 sprint)
+   Canvas rendering: four biome art directions with dimensional walls
+   (desaturated and darkened so the quest objects pop), torch-lit
+   junctions, a hooded Lumen Warden hero with lantern glow and sparkle
+   trail, a vector golden key under a light beam, a swirling EXIT portal
+   with rune ring guarded by a stone guardian statue, faceted gems,
+   warning-striped spike traps, linked teleporter rings, sentries with
+   vision cones (frozen solid, ❄-marked, while a Flare burns), ambient
+   biome motes, particles, floating score popups, progressive lantern
+   fog of war with beacons that shine through the dark, an animated
+   chevron hint path, Flare pulse rings, and the explorer minimap. */
 'use strict';
 
-/* The four biome palettes. Each re-skins walls, floor, glow and motes. */
+/* The four biome palettes. Walls and floors are deliberately muted and
+   dark; the hero lantern, sentry red, trap flashes, key beam, gems and
+   EXIT portal keep their full glow so they read at a glance. */
 var BIOMES = {
-  ember:   { name: 'EMBER CRYPT',   wall: '#ff8a4a', wallDark: '#a83c10', wallCore: '#ffe9c4', floorA: '#200d12', floorB: '#2b1219', glow: 'rgba(255,138,74,',  particle: '#ffb03a', accent: '#ffd75e', torch: '#ffcf7a', mote: 'ember' },
-  frost:   { name: 'FROST VAULT',   wall: '#4fd8ff', wallDark: '#14608f', wallCore: '#eafcff', floorA: '#0a1828', floorB: '#10233c', glow: 'rgba(79,216,255,',  particle: '#b7f6ff', accent: '#8ef3ff', torch: '#c8f7ff', mote: 'snow' },
-  verdant: { name: 'VERDANT RUIN',  wall: '#54e08a', wallDark: '#147a3c', wallCore: '#eaffef', floorA: '#0c1e10', floorB: '#142b12', glow: 'rgba(84,224,138,',  particle: '#a8ffb0', accent: '#d8ff7a', torch: '#eaffb0', mote: 'firefly' },
-  abyss:   { name: 'ABYSSAL VOID',  wall: '#c07bff', wallDark: '#5e249e', wallCore: '#f7ecff', floorA: '#140b28', floorB: '#1e123d', glow: 'rgba(192,123,255,', particle: '#e3b3ff', accent: '#ff8ef3', torch: '#f3c8ff', mote: 'star' }
+  ember:   { name: 'EMBER CRYPT',   wall: '#c96a3a', wallDark: '#7a2c0c', wallCore: '#e3d3ae', floorA: '#170a0e', floorB: '#1f0e13', glow: 'rgba(201,106,58,',  particle: '#ffb03a', accent: '#ffd75e', torch: '#ffcf7a', mote: 'ember' },
+  frost:   { name: 'FROST VAULT',   wall: '#3f9ec2', wallDark: '#0e4a6e', wallCore: '#cfeef7', floorA: '#07121e', floorB: '#0b1c2e', glow: 'rgba(63,158,194,',  particle: '#b7f6ff', accent: '#8ef3ff', torch: '#c8f7ff', mote: 'snow' },
+  verdant: { name: 'VERDANT RUIN',  wall: '#3fae6b', wallDark: '#0f5c2c', wallCore: '#d3ecd9', floorA: '#08170c', floorB: '#0e2110', glow: 'rgba(63,174,107,',  particle: '#a8ffb0', accent: '#d8ff7a', torch: '#eaffb0', mote: 'firefly' },
+  abyss:   { name: 'ABYSSAL VOID',  wall: '#9a63c9', wallDark: '#451b78', wallCore: '#e2d4f2', floorA: '#0e081e', floorB: '#150d2e', glow: 'rgba(154,99,201,', particle: '#e3b3ff', accent: '#ff8ef3', torch: '#f3c8ff', mote: 'star' }
 };
 
 function biomePalette(key) { return BIOMES[key] || BIOMES.ember; }
@@ -57,10 +61,11 @@ function drawFloor(ctx, game, cell) {
   ctx.fillRect(0, 0, W, H);
 }
 
-/* One dimensional wall bar: drop shadow, dark body, lit face, hot core. */
+/* One dimensional wall bar: drop shadow, dark body, lit face, hot core.
+   The halo is kept faint — walls frame the maze, they no longer shout. */
 function drawWallSegment(ctx, pal, x1, y1, x2, y2, thick) {
   ctx.lineCap = 'round';
-  ctx.strokeStyle = pal.glow + '0.30)';
+  ctx.strokeStyle = pal.glow + '0.17)';
   ctx.lineWidth = thick * 2.9;
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   ctx.strokeStyle = 'rgba(0,0,0,0.45)';
@@ -85,7 +90,7 @@ function drawCornerOrb(ctx, pal, cx, cy, cell) {
   grad.addColorStop(0.4, pal.wallCore);
   grad.addColorStop(1, pal.wall);
   ctx.fillStyle = grad;
-  ctx.shadowColor = pal.glow + '0.9)'; ctx.shadowBlur = cell * 0.22;
+  ctx.shadowColor = pal.glow + '0.55)'; ctx.shadowBlur = cell * 0.14;
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
   ctx.shadowBlur = 0;
 }
@@ -156,7 +161,7 @@ function drawMotes(ctx, game, cell, now) {
 }
 
 /* The golden key: a drawn vector key under a beam of light, halo and
-   sparkles — unmissable in a still frame. */
+   sparkles — unmissable in a still frame. Full glow, always. */
 function drawKey(ctx, game, cell, now) {
   if (game.hasKey) return;
   var k = game.level.key, cx = k[0] * cell + cell / 2, cy = k[1] * cell + cell / 2;
@@ -201,7 +206,7 @@ function drawKey(ctx, game, cell, now) {
 }
 
 /* The exit portal: a tall light beam, swirling vortex rings, an orbiting
-   rune ring and a bold EXIT label — the marked way out. */
+   rune ring and a bold EXIT label — the marked way out. Full glow. */
 function drawPortal(ctx, game, cell, now) {
   var e = game.level.exit, cx = e[0] * cell + cell / 2, cy = e[1] * cell + cell / 2;
   var open = game.hasKey, pal = game.palette;
@@ -332,7 +337,7 @@ function drawGuardian(ctx, game, cell, now) {
   ctx.shadowBlur = 0;
 }
 
-/* Gems: larger faceted diamonds with sparkle flares. */
+/* Gems: larger faceted diamonds with sparkle flares. Full glow. */
 function drawGems(ctx, game, cell, now) {
   game.level.gems.forEach(function (g, idx) {
     if (game.gemsTaken[idx]) return;
@@ -426,25 +431,28 @@ function drawTeleporters(ctx, game, cell, now) {
 }
 
 /* Sentries: hovering red sentinels with a vision cone, scanning eye,
-   warning ring, and an alert mark when the hero is near. */
+   warning ring, and an alert mark when the hero is near. While a Flare
+   burns they freeze solid: icy ring, dimmed cone, ❄ and stun stars. */
 function drawSentries(ctx, game, cell, now) {
   game.level.sentries.forEach(function (s, idx) {
-    var cx = s.px * cell + cell / 2, cy = s.py * cell + cell / 2 + Math.sin(now / 260 + idx * 2) * cell * 0.05;
+    var frozen = now < (s.frozenUntil || 0);
+    var cx = s.px * cell + cell / 2, cy = s.py * cell + cell / 2 + (frozen ? 0 : Math.sin(now / 260 + idx * 2) * cell * 0.05);
     var distHero = Math.abs(s.x - game.hero.x) + Math.abs(s.y - game.hero.y);
     var alert = distHero <= 4;
     var facing = (s.fx !== undefined) ? Math.atan2(s.fy, s.fx) : Math.atan2(game.hero.y - s.y, game.hero.x - s.x);
-    ctx.fillStyle = 'rgba(255,60,60,' + (alert ? 0.16 : 0.08) + ')';
+    ctx.fillStyle = frozen ? 'rgba(140,220,255,0.10)' : 'rgba(255,60,60,' + (alert ? 0.16 : 0.08) + ')';
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.arc(cx, cy, cell * 2.1, facing - 0.42, facing + 0.42);
     ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,70,70,' + (0.4 + 0.25 * Math.sin(now / 200 + idx)) + ')';
+    ctx.strokeStyle = frozen ? 'rgba(160,230,255,0.9)' : 'rgba(255,70,70,' + (0.4 + 0.25 * Math.sin(now / 200 + idx)) + ')';
     ctx.lineWidth = 1.8;
     ctx.beginPath(); ctx.arc(cx, cy, cell * 0.46, 0, Math.PI * 2); ctx.stroke();
     var grad = ctx.createRadialGradient(cx - cell * 0.09, cy - cell * 0.11, 0, cx, cy, cell * 0.34);
-    grad.addColorStop(0, '#ffe1e1'); grad.addColorStop(0.45, '#e02b2b'); grad.addColorStop(1, '#5e0d0d');
+    if (frozen) { grad.addColorStop(0, '#eafcff'); grad.addColorStop(0.45, '#7fb6d9'); grad.addColorStop(1, '#2c4a63'); }
+    else { grad.addColorStop(0, '#ffe1e1'); grad.addColorStop(0.45, '#e02b2b'); grad.addColorStop(1, '#5e0d0d'); }
     ctx.fillStyle = grad;
-    ctx.shadowColor = 'rgba(255,50,50,0.8)'; ctx.shadowBlur = cell * 0.35;
+    ctx.shadowColor = frozen ? 'rgba(140,220,255,0.8)' : 'rgba(255,50,50,0.8)'; ctx.shadowBlur = cell * 0.35;
     ctx.beginPath(); ctx.arc(cx, cy, cell * 0.31, 0, Math.PI * 2); ctx.fill();
     ctx.shadowBlur = 0;
     ctx.strokeStyle = 'rgba(255,180,180,0.8)'; ctx.lineWidth = 1.2;
@@ -453,9 +461,21 @@ function drawSentries(ctx, game, cell, now) {
     ctx.beginPath(); ctx.arc(cx, cy, cell * 0.13, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#1a0505';
     ctx.beginPath(); ctx.arc(cx + Math.cos(facing) * cell * 0.05, cy + Math.sin(facing) * cell * 0.05, cell * 0.062, 0, Math.PI * 2); ctx.fill();
-    if (alert) {
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (frozen) {
+      ctx.font = 'bold ' + Math.round(cell * 0.60) + 'px sans-serif';
+      ctx.fillStyle = '#b7f6ff';
+      ctx.shadowColor = 'rgba(80,180,255,0.9)'; ctx.shadowBlur = cell * 0.25;
+      ctx.fillText('❄', cx, cy - cell * 0.64);
+      ctx.shadowBlur = 0;
+      ctx.font = Math.round(cell * 0.24) + 'px serif';
+      ctx.fillStyle = '#eafcff';
+      for (var st = 0; st < 3; st++) {
+        var sa = now / 320 + st * Math.PI * 2 / 3;
+        ctx.fillText('✦', cx + Math.cos(sa) * cell * 0.44, cy - cell * 0.30 + Math.sin(sa) * cell * 0.10);
+      }
+    } else if (alert) {
       ctx.font = 'bold ' + Math.round(cell * 0.42) + 'px sans-serif';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = '#ff5252';
       ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 3;
       ctx.fillText('!', cx, cy - cell * 0.55);
@@ -500,7 +520,8 @@ function drawHero(ctx, game, cell, now) {
   ctx.beginPath(); ctx.arc(hx, hy, cell * 0.55 + Math.sin(now / 240 + 1.2) * cell * 0.03, 0, Math.PI * 2); ctx.stroke();
 }
 
-/* The hint: a thick glowing path with marching chevrons to the objective. */
+/* The hint: a thick glowing path with marching chevrons to the objective.
+   Drawn above the fog — the lantern light itself shows the way. */
 function drawHintPath(ctx, game, cell, now) {
   if (!game.hintPath || now > game.hintUntil) return;
   ctx.save();
@@ -582,19 +603,154 @@ function drawPopups(ctx, game, cell) {
   });
 }
 
-/* Fog of war: darkness with a soft lantern hole around the hero. */
-function drawFog(ctx, game, cell, W, H) {
+/* Lantern fog of war (default ON): a warm radial lantern glow around the
+   hero. Corridors already explored stay lit dimmer, glimpsed cells sit
+   in half-dark, and the unexplored labyrinth is swallowed by night.
+   While a Flare burns, the lit radius more than doubles. */
+function drawFog(ctx, game, cell, W, H, now) {
   if (!game.fog) return;
+  var w = game.level.w, h = game.level.h;
   var hx = game.hero.px * cell + cell / 2, hy = game.hero.py * cell + cell / 2;
-  var radius = cell * 3.4;
-  var grad = ctx.createRadialGradient(hx, hy, radius * 0.25, hx, hy, radius);
-  grad.addColorStop(0, 'rgba(2,2,10,0)');
-  grad.addColorStop(0.55, 'rgba(2,2,10,0.28)');
-  grad.addColorStop(1, 'rgba(2,2,10,0.94)');
-  ctx.fillStyle = grad;
+  var flareOn = now < (game.flareUntil || 0);
+  var radiusCells = flareOn ? 8.5 : 3.4;
+  var radius = cell * radiusCells;
+  for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+    var i = y * w + x;
+    var base = game.visited[i] ? 0.14 : (game.seen[i] ? 0.40 : 0.90);
+    var d = Math.sqrt(Math.pow(x - game.hero.px, 2) + Math.pow(y - game.hero.py, 2));
+    var t = Math.min(1, d / radiusCells);
+    var alpha = base * (0.05 + 0.95 * Math.pow(t, 1.7));
+    if (alpha > 0.01) {
+      ctx.fillStyle = 'rgba(3,3,12,' + alpha.toFixed(3) + ')';
+      ctx.fillRect(x * cell, y * cell, cell, cell);
+    }
+  }
+  /* smooth lantern falloff so the light edge breathes, not blocks */
+  var shade = ctx.createRadialGradient(hx, hy, radius * 0.30, hx, hy, radius * 1.18);
+  shade.addColorStop(0, 'rgba(2,2,10,0)');
+  shade.addColorStop(0.62, 'rgba(2,2,10,0.16)');
+  shade.addColorStop(1, 'rgba(2,2,10,0.42)');
+  ctx.fillStyle = shade;
   ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = 'rgba(255,215,94,0.25)';
+  /* warm lantern tint at the heart of the light */
+  var warm = ctx.createRadialGradient(hx, hy, 0, hx, hy, radius);
+  warm.addColorStop(0, flareOn ? 'rgba(255,220,130,0.30)' : 'rgba(255,196,96,0.20)');
+  warm.addColorStop(0.55, 'rgba(255,170,70,0.08)');
+  warm.addColorStop(1, 'rgba(255,170,70,0)');
+  ctx.fillStyle = warm;
+  ctx.beginPath(); ctx.arc(hx, hy, radius, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = flareOn ? 'rgba(255,233,160,0.55)' : 'rgba(255,215,94,0.25)';
+  ctx.lineWidth = flareOn ? 2.2 : 1.2;
   ctx.beginPath(); ctx.arc(hx, hy, radius * 0.72, 0, Math.PI * 2); ctx.stroke();
+}
+
+/* Beacons that shine through the fog: the golden key's beam, the EXIT
+   portal's light, and faint sparkles over gems and teleporters the hero
+   has already glimpsed. The maze stays hidden; the goals still call. */
+function drawBeacons(ctx, game, cell, now) {
+  if (!game.fog) return;
+  var w = game.level.w, pal = game.palette;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (!game.hasKey) {
+    var k = game.level.key, kx = k[0] * cell + cell / 2, ky = k[1] * cell + cell / 2;
+    var pulse = 0.75 + 0.25 * Math.sin(now / 260);
+    var beam = ctx.createLinearGradient(kx, ky - cell * 1.6, kx, ky);
+    beam.addColorStop(0, 'rgba(255,215,94,0)');
+    beam.addColorStop(1, 'rgba(255,215,94,' + (0.48 * pulse).toFixed(3) + ')');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(kx - cell * 0.10, ky); ctx.lineTo(kx + cell * 0.10, ky);
+    ctx.lineTo(kx + cell * 0.36, ky - cell * 1.6); ctx.lineTo(kx - cell * 0.36, ky - cell * 1.6);
+    ctx.closePath(); ctx.fill();
+    var kg = ctx.createRadialGradient(kx, ky, 0, kx, ky, cell * 1.0);
+    kg.addColorStop(0, 'rgba(255,215,94,' + (0.55 * pulse).toFixed(3) + ')');
+    kg.addColorStop(1, 'rgba(255,215,94,0)');
+    ctx.fillStyle = kg;
+    ctx.beginPath(); ctx.arc(kx, ky, cell * 1.0, 0, Math.PI * 2); ctx.fill();
+    var kc = ctx.createRadialGradient(kx, ky, 0, kx, ky, cell * 0.30);
+    kc.addColorStop(0, 'rgba(255,250,220,0.95)');
+    kc.addColorStop(1, 'rgba(255,215,94,0)');
+    ctx.fillStyle = kc;
+    ctx.beginPath(); ctx.arc(kx, ky, cell * 0.30, 0, Math.PI * 2); ctx.fill();
+    ctx.font = 'bold ' + Math.round(cell * 0.28) + 'px sans-serif';
+    ctx.fillStyle = '#ffd75e';
+    ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 4;
+    ctx.fillText('KEY', kx, ky + cell * 0.6);
+    ctx.shadowBlur = 0;
+  }
+  var e = game.level.exit, ex = e[0] * cell + cell / 2, ey = e[1] * cell + cell / 2;
+  var open = game.hasKey;
+  var pBeam = ctx.createLinearGradient(ex, ey - cell * 2.0, ex, ey);
+  pBeam.addColorStop(0, 'rgba(0,0,0,0)');
+  pBeam.addColorStop(1, open ? pal.glow + '0.40)' : 'rgba(150,160,220,0.20)');
+  ctx.fillStyle = pBeam;
+  ctx.beginPath();
+  ctx.moveTo(ex - cell * 0.16, ey); ctx.lineTo(ex + cell * 0.16, ey);
+  ctx.lineTo(ex + cell * 0.54, ey - cell * 2.0); ctx.lineTo(ex - cell * 0.54, ey - cell * 2.0);
+  ctx.closePath(); ctx.fill();
+  var pg = ctx.createRadialGradient(ex, ey, 0, ex, ey, cell * 1.05);
+  pg.addColorStop(0, open ? pal.glow + '0.55)' : 'rgba(150,160,220,0.30)');
+  pg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = pg;
+  ctx.beginPath(); ctx.arc(ex, ey, cell * 1.05, 0, Math.PI * 2); ctx.fill();
+  var pc = ctx.createRadialGradient(ex, ey, 0, ex, ey, cell * 0.36);
+  pc.addColorStop(0, open ? 'rgba(255,255,255,0.98)' : 'rgba(200,208,245,0.75)');
+  pc.addColorStop(0.6, open ? pal.glow + '0.55)' : 'rgba(140,150,210,0.30)');
+  pc.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = pc;
+  ctx.beginPath(); ctx.arc(ex, ey, cell * 0.36, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = open ? pal.glow + '0.85)' : 'rgba(150,160,220,0.55)';
+  ctx.lineWidth = Math.max(1.6, cell * 0.06);
+  ctx.beginPath(); ctx.arc(ex, ey, cell * 0.44, now / 500, now / 500 + Math.PI * 1.5); ctx.stroke();
+  /* the guardian's eyes burn through the fog beside the portal */
+  var ggx = e[0] * cell - cell * 0.10, ggy = e[1] * cell + cell * 0.34;
+  ctx.fillStyle = open ? '#ffd75e' : '#ff6b6b';
+  ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = cell * 0.22;
+  ctx.beginPath(); ctx.arc(ggx - cell * 0.075, ggy - cell * 0.36, Math.max(1.6, cell * 0.04), 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(ggx + cell * 0.075, ggy - cell * 0.36, Math.max(1.6, cell * 0.04), 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.font = 'bold ' + Math.round(cell * 0.30) + 'px sans-serif';
+  ctx.fillStyle = open ? '#ffffff' : '#c9cff5';
+  ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 4;
+  ctx.fillText('EXIT', ex, ey + cell * 0.64);
+  ctx.font = 'bold ' + Math.round(cell * 0.16) + 'px sans-serif';
+  ctx.fillStyle = open ? '#ffd75e' : '#9aa3d8';
+  ctx.fillText('GUARDIAN', ggx, ggy + cell * 0.58);
+  ctx.shadowBlur = 0;
+  game.level.gems.forEach(function (g, idx) {
+    if (game.gemsTaken[idx] || !game.seen[g[1] * w + g[0]]) return;
+    var gx = g[0] * cell + cell / 2, gy = g[1] * cell + cell / 2;
+    ctx.fillStyle = 'rgba(79,227,255,0.85)';
+    ctx.shadowColor = 'rgba(79,227,255,0.9)'; ctx.shadowBlur = cell * 0.2;
+    ctx.beginPath(); ctx.arc(gx, gy, Math.max(1.6, cell * 0.07), 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+  });
+  game.level.teleporters.forEach(function (t, idx) {
+    if (!game.seen[t[1] * w + t[0]]) return;
+    var tx = t[0] * cell + cell / 2, ty = t[1] * cell + cell / 2;
+    ctx.strokeStyle = idx === 0 ? 'rgba(255,92,225,0.8)' : 'rgba(79,227,255,0.8)';
+    ctx.lineWidth = Math.max(1.4, cell * 0.05);
+    ctx.beginPath(); ctx.arc(tx, ty, cell * 0.22, now / 240, now / 240 + Math.PI * 1.5); ctx.stroke();
+  });
+}
+
+/* Flare pulse rings: expanding rings of light while the Flare burns,
+   plus a soft white-gold flash at the hero. */
+function drawFlarePulse(ctx, game, cell, now) {
+  if (now >= (game.flareUntil || 0)) return;
+  var hx = game.hero.px * cell + cell / 2, hy = game.hero.py * cell + cell / 2;
+  var phase = ((now - (game.flareStartedAt || now)) % 900) / 900;
+  for (var i = 0; i < 3; i++) {
+    var p = (phase + i / 3) % 1;
+    ctx.strokeStyle = 'rgba(255,233,160,' + (0.55 * (1 - p)).toFixed(3) + ')';
+    ctx.lineWidth = Math.max(1.6, cell * 0.07 * (1 - p));
+    ctx.beginPath(); ctx.arc(hx, hy, cell * (0.6 + p * 7.6), 0, Math.PI * 2); ctx.stroke();
+  }
+  var flash = ctx.createRadialGradient(hx, hy, 0, hx, hy, cell * 1.5);
+  flash.addColorStop(0, 'rgba(255,250,220,0.5)');
+  flash.addColorStop(1, 'rgba(255,250,220,0)');
+  ctx.fillStyle = flash;
+  ctx.beginPath(); ctx.arc(hx, hy, cell * 1.5, 0, Math.PI * 2); ctx.fill();
 }
 
 /* Start marker: a green flag pad with a readable START label. */
@@ -618,7 +774,9 @@ function drawMarkers(ctx, game, cell) {
   ctx.shadowBlur = 0;
 }
 
-/* Full frame: floor, markers, walls, quest objects, actors, hint, fog. */
+/* Full frame: floor, markers, walls, quest objects, actors, then the
+   lantern fog, and above it the hint path, beacons and Flare rings so
+   the way forward always glows through the dark. */
 function renderGame(ctx, game, now, dt) {
   var W = ctx.canvas.width, H = ctx.canvas.height;
   var cell = Math.min(W / game.level.w, H / game.level.h);
@@ -637,17 +795,20 @@ function renderGame(ctx, game, now, dt) {
   drawKey(ctx, game, cell, now);
   drawPortal(ctx, game, cell, now);
   drawGuardian(ctx, game, cell, now);
-  drawHintPath(ctx, game, cell, now);
   drawSentries(ctx, game, cell, now);
   drawHero(ctx, game, cell, now);
   drawParticles(ctx, game, cell, dt);
+  drawFog(ctx, game, cell, cell * game.level.w, cell * game.level.h, now);
+  drawHintPath(ctx, game, cell, now);
+  drawBeacons(ctx, game, cell, now);
+  drawFlarePulse(ctx, game, cell, now);
   drawPopups(ctx, game, cell);
-  drawFog(ctx, game, cell, cell * game.level.w, cell * game.level.h);
   ctx.restore();
 }
 
 /* The explorer minimap: visited cells bright, seen cells dim, glowing
-   markers for key, portal and hero. The "map that fills as you go". */
+   markers for key, portal and hero. The "map that fills as you go" —
+   with lantern fog on, it charts real exploration progress. */
 function renderMinimap(ctx, game) {
   var W = ctx.canvas.width, H = ctx.canvas.height, w = game.level.w, h = game.level.h;
   var cell = Math.min(W / w, H / h), ox = (W - cell * w) / 2, oy = (H - cell * h) / 2;

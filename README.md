@@ -1,4 +1,4 @@
-# LUMEN MAZE — 4 Biomes, 4 Levels, Traps, Sentries, Medals & One Golden Key
+# LUMEN MAZE — 4 Biomes, 4 Levels, Traps, Sentries, Flares, Medals & One Golden Key
 
 **Find the golden key, grab the gems, dodge the sentries — and escape
 all four biomes.**
@@ -8,10 +8,12 @@ server, no build step, no dependencies, no network — open
 `game/index.html` in a browser and play. Works fully offline, on
 desktop and mobile.
 
-**v3.1 sprint polish:** dimensional glowing walls with corner orbs, a
-beaming EXIT portal watched by a stone guardian statue, floating score
-popups on every pickup, a pulsing key indicator, and a daily-seed line
-in the explorer's panel.
+**v3.2 sprint polish:** a bigger stage for the maze (slim sidebars,
+difficulty/generator/how-to moved into a ⚙ Settings drawer),
+progressive lantern fog of war on by default — explored corridors stay
+dimly lit, the key and EXIT beams shine through the dark — muted walls
+and floors so every quest object pops, and the **Flare**: burn one of
+3 charges to flood the fog with light and freeze every sentry for 2 s.
 
 [![make.fun competition](https://make.fun/badge/best-maze-game-20261212-1200.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
 [![make.fun rank](https://make.fun/badge/best-maze-game-20261212-1200/grah-tt9178625/lumen-maze-entry/rank.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
@@ -19,7 +21,7 @@ in the explorer's panel.
 
 This game is an entry in the [make.fun best-maze-game bounty](https://make.fun/bounty/best-maze-game-20261212-1200); the source lives at https://github.com/grah-tt9178625/lumen-maze-entry.
 
-![Verdant Ruin escape run: key held, sentry closing in, chevron hint path to the beaming EXIT portal and its guardian, score popups floating, map 54% explored](screenshots/01-hero.jpg)
+![Verdant Ruin escape run mid-Flare: lantern fog lit wide, key held, a sentry frozen solid with its snowflake mark, chevron hint path to the beaming EXIT portal and its guardian, score popups floating, map 54% explored](screenshots/01-hero.jpg)
 
 ## The campaign
 
@@ -45,11 +47,13 @@ portal**. Finish all four biomes for the campaign trophy. Medals
 |---|---|
 | Arrow keys or `W` `A` `S` `D` | Move (input queues smoothly) |
 | Swipe on the maze, or the on-screen D-pad | Move on touch devices |
+| `Space` | **Flare** — light pulse reveals a wide radius and freezes sentries 2 s (×3 per run) |
 | `H` | Hint — glowing BFS path to your objective (6 s) |
-| `F` | Fog of war — lantern light only; the minimap remembers |
+| `F` | Lantern fog on/off (on by default); the minimap remembers |
 | `N` / `R` | New maze / restart this maze |
-| `P` or `Space` | Pause / resume (timer freezes) |
+| `P` | Pause / resume (timer freezes) |
 | `M` | Mute / unmute synthesized sound |
+| ⚙ Settings | Difficulty, maze generator, how-to and legend |
 
 ## Features
 
@@ -58,14 +62,25 @@ portal**. Finish all four biomes for the campaign trophy. Medals
   that knocks down extra walls for loops and real route choices.
 - **Four difficulties**: Sprout 15×11, Wanderer 23×17, Labyrinth
   31×23, Abyss 43×31.
-- **Four biome art directions**: dimensional glowing walls with
-  corner orbs and drop shadows, flickering torches, floor runes,
-  ambient motes (rising embers, drifting snow, blinking fireflies,
-  twinkling void stars), a hooded Lumen Warden with lantern glow, a
-  golden key under a light beam, a swirling EXIT portal with rune
-  ring watched by a horned guardian statue, faceted gems, floating
-  score popups, warning-striped spike traps, linked teleporter
-  rings, and sentries with red vision cones.
+- **Progressive lantern fog** (default on): a warm radial lantern
+  glow around the Warden, explored corridors staying lit dimmer,
+  glimpsed cells in half-dark, the unexplored labyrinth swallowed by
+  night — while the golden key's beam, the EXIT portal's light, the
+  chevron hint path and glimpsed gem sparkles shine through. The
+  explorer's map charts your real exploration progress.
+- **The Flare** — 3 charges per run, counted in the HUD (✸ ×3).
+  One press floods a wide radius with light, marks it on your map,
+  and freezes every sentry solid (❄ + stun stars) for 2 seconds:
+  slip past a patrol, or scout a dark wing before committing.
+- **Four biome art directions**: dimensional walls with corner orbs
+  and drop shadows — desaturated and darkened so the hero's lantern,
+  sentry red glow and vision cones, spike-trap flashes, the golden
+  key beam, faceted gems and the beaming EXIT portal pop at a glance
+  — flickering torches, floor runes, ambient motes (rising embers,
+  drifting snow, blinking fireflies, twinkling void stars), a hooded
+  Lumen Warden, a swirling EXIT portal with rune ring watched by a
+  horned guardian statue, floating score popups, warning-striped
+  spike traps, and linked teleporter rings.
 - **Depth that changes routes**: spike traps, a teleporter pair placed
   far apart, sentries that wander then chase within 6 cells (vision
   cone + alert mark + alert chirp), hearts, key-gated exit, par-based
@@ -73,13 +88,13 @@ portal**. Finish all four biomes for the campaign trophy. Medals
 - **Explorer's map** that fills in as you go: visited cells bright,
   seen cells dim, key/portal/gem markers once discovered, explored %.
 - **Timed and counted**: live timer, moves vs par, score, hearts,
-  gems, objective tracker, run-progress checklist, level records, and
-  the daily seed (same seed, same maze).
+  gems, Flare charges, objective tracker, run-progress checklist,
+  level records, and the daily seed (same seed, same maze).
 - **Synthesized WebAudio sound** — no audio files. Zero external
   references; renders identically offline everywhere.
 
-![Frost Vault key hunt: the golden key beams ahead, sentry on patrol, teleporter beam crossing the maze](screenshots/02-frost.jpg)
-![Abyssal Void 43×31 — the chevron hint path burning across the void](screenshots/03-abyss.jpg)
+![Frost Vault key hunt in lantern fog: the golden key beams ahead through the dark, sentry on patrol, teleporter beam crossing the maze](screenshots/02-frost.jpg)
+![Abyssal Void 43×31 in lantern fog — the chevron hint path burning across the void](screenshots/03-abyss.jpg)
 ![Frost Vault escaped — gold medal, 3 stars, 5/7 gems, 3,108 points](screenshots/04-victory.jpg)
 
 ## Run it
@@ -101,23 +116,27 @@ using the vendored `vendor/makefun-game.ts` library.
 
 Source split by job, all under `game/`:
 
-- `index.html` — page structure: HUD, biome/difficulty/generator
-  controls, objective bar, explorer's map, records, daily seed.
-- `style.css` — the arcane neon layout.
+- `index.html` — page structure: HUD (with Flare counter), slim biome
+  rail, ⚙ Settings drawer (difficulty/generator/how-to/legend),
+  objective bar, explorer's map, records, daily seed.
+- `style.css` — the arcane neon layout, slim sidebars, settings modal.
 - `maze-generators.js` — DFS/Prim/Kruskal generators, braid, BFS
   pathfinding, key/gem/trap/teleporter/sentry placement, self-test.
 - `maze-render.js` — biome palettes, dimensional walls with corner
   orbs, hooded hero, beaming key and EXIT portal, guardian statue,
-  gems, traps, teleporters, sentries with vision cones, ambient
-  motes, particles, floating score popups, fog, chevron hint path,
-  minimap.
-- `maze-game.js` — movement queue, sentry AI, hearts/scoring, the
-  4-level campaign, medals, 3-star ratings and records, HUD wiring,
+  gems, traps, teleporters, sentries with vision cones and Flare-frozen
+  ❄ state, ambient motes, particles, floating score popups,
+  progressive lantern fog with through-fog beacons, Flare pulse rings,
+  chevron hint path, minimap.
+- `maze-game.js` — movement queue, sentry AI, the Flare (light pulse,
+  map reveal, 2 s freeze), hearts/scoring, the 4-level campaign,
+  medals, 3-star ratings and records, HUD wiring, settings drawer,
   main loop.
-- `maze-audio.js` — synthesized sound effects.
+- `maze-audio.js` — synthesized sound effects, Flare whoosh included.
 - `demo-scenes.js` — reproducible screenshot scenes
-  (`?demo=hero|frost|abyss|victory`): real BFS walks through the game,
-  rendered in a browser, never composited.
+  (`?demo=hero|frost|abyss|victory`): real BFS walks through the game
+  with lantern fog on (hero scene mid-Flare), rendered in a browser,
+  never composited.
 
 Verified: 240 generated mazes (4 difficulties × 3 generators × 20)
 all fully connected with symmetric walls; JS syntax clean; zero
