@@ -1,470 +1,913 @@
-/* LUMEN MAZE — maze-game.js (v3.3 final sprint)
-   Game state and rules: hero movement with an input queue and smooth
-   interpolation, sentry patrol AI, trap/teleporter/gem/key interactions,
-   the Flare tactical item (wide light pulse + 2 s sentry freeze, 3
-   charges per run), floating score popups, hearts and scoring, the
-   4-level biome campaign, HUD wiring, records and medals, pause, the
-   settings drawer, and the main animation loop. Lantern fog of war is
-   ON by default; F toggles it. */
-'use strict';
+// LUMEN MAZE — Player Mechanics & Telemetry HUD, with the live half of
+// Tactical AI & Hazard Simulation: sentry patrols and chases, spike
+// cycles, teleporters, scoring, campaign flow and localStorage records.
+// Rendering lives in maze-render.js; maze mathematics in
+// maze-generators.js; sound in maze-audio.js.
+(function (global) {
+  'use strict';
 
-var GAME_VERSION = '3.3';
+  const Gen = global.LumenGen;
+  const Render = global.LumenRender;
+  const Audio = global.LumenAudio;
 
-var DIFFICULTIES = [
-  { name: 'Sprout', w: 15, h: 11 },
-  { name: 'Wanderer', w: 23, h: 17 },
-  { name: 'Labyrinth', w: 31, h: 23 },
-  { name: 'Abyss', w: 43, h: 31 }
-];
-var BIOME_ORDER = ['ember', 'frost', 'verdant', 'abyss'];
-var LEVEL_DIFFICULTY = [1, 1, 2, 3];
-var FLARE_CHARGES_PER_RUN = 3;
-var FLARE_FREEZE_MS = 2000;
-var FLARE_REVEAL_RADIUS = 7;
+  const TRAP_CYCLE_MS = 2400;
+  const HERO_STEP_MS = 135;
+  const FLARE_DURATION_MS = 2000;
+  const HINT_DURATION_MS = 5000;
+  const TELEPORT_COOLDOWN_MS = 900;
 
-var game = {
-  level: null, palette: biomePalette('ember'), biome: 'ember',
-  levelIndex: 0, difficulty: 1, generator: 'dfs',
-  hero: { x: 0, y: 0, px: 0, py: 0, dir: 1 },
-  queue: [], trail: [], particles: [], popups: [],
-  hasKey: false, gemsTaken: [], gemsGot: 0, trapFlash: {},
-  moves: 0, score: 0, hearts: 3, startedAt: 0, elapsed: 0,
-  paused: false, finished: false, fog: true,
-  flareCharges: FLARE_CHARGES_PER_RUN, flareUntil: 0, flareStartedAt: 0,
-  hintPath: null, hintUntil: 0, invulnerableUntil: 0,
-  visited: null, seen: null, cell: 24, seed: 20261213
-};
+  const SENTRY_SPEED_MS = { story: 540, normal: 440, hard: 345 };
+  const SENTRY_BASE_COUNT = [2, 3, 4, 5];
+  const TRAP_BASE_COUNT = [3, 4, 5, 6];
+  const TELEPORTER_PAIRS = [1, 1, 2, 2];
 
-function $(id) { return document.getElementById(id); }
-function fmtTime(ms) {
-  var s = Math.floor(ms / 1000), m = Math.floor(s / 60);
-  return m + ':' + String(s % 60).padStart(2, '0') + '.' + Math.floor(ms % 1000 / 100);
-}
+  let settings = { difficulty: 'normal', generatorKey: 'backtracker', fogOn: true };
+  let records = {};
+  let state = null;
+  let layout = null;
+  let heldDirections = [];
+  let lastFrameAt = 0;
+  let hudTimerMs = 0;
+  let toastTimer = null;
+  let bumpSoundAt = 0;
+  let sealedToastAt = 0;
 
-/* ---------- level lifecycle ---------- */
-
-function startLevel(levelIndex, keepScore) {
-  game.levelIndex = levelIndex;
-  game.biome = BIOME_ORDER[levelIndex];
-  game.palette = biomePalette(game.biome);
-  var diff = DIFFICULTIES[game.difficulty];
-  game.level = buildLevel(diff.w, diff.h, game.generator, game.seed + levelIndex * 7919, levelIndex);
-  game.hero = { x: 0, y: 0, px: 0, py: 0, dir: 1 };
-  game.queue = []; game.trail = []; game.particles = []; game.popups = [];
-  game.hasKey = false; game.gemsGot = 0;
-  game.gemsTaken = game.level.gems.map(function () { return false; });
-  game.trapFlash = {};
-  game.moves = 0; game.hearts = 3;
-  game.flareCharges = FLARE_CHARGES_PER_RUN; game.flareUntil = 0; game.flareStartedAt = 0;
-  if (!keepScore) game.score = 0;
-  game.elapsed = 0; game.startedAt = performance.now();
-  game.paused = false; game.finished = false;
-  game.hintPath = null; game.hintUntil = 0; game.invulnerableUntil = 0;
-  game.visited = new Uint8Array(game.level.w * game.level.h);
-  game.seen = new Uint8Array(game.level.w * game.level.h);
-  markExplored();
-  $('overlay').classList.add('hidden');
-  syncBiomeButtons();
-  updateHud();
-  toast('Level ' + (levelIndex + 1) + ' — ' + game.palette.name + '. Find the Golden Key!');
-}
-
-function restartLevel() { startLevel(game.levelIndex, true); }
-
-/* The hero's lantern lights the cells it stands on (visited) and
-   glimpses a 5×5 patch around them (seen) — the explorer's map and the
-   fog both read this real exploration progress. */
-function markExplored() {
-  var w = game.level.w, h = game.level.h, hx = game.hero.x, hy = game.hero.y;
-  game.visited[hy * w + hx] = 1;
-  for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) {
-    var x = hx + dx, y = hy + dy;
-    if (inBounds(x, y, w, h)) game.seen[y * w + x] = 1;
+  const el = {};
+  function cacheElements() {
+    const ids = [
+      'mazeCanvas', 'mapCanvas', 'hudLevel', 'hudTime', 'hudMoves', 'hudScore',
+      'hudHearts', 'hudGems', 'hudFlare', 'hudKey', 'objectiveText', 'objectiveFill',
+      'biomeTag', 'exploredPct', 'parText', 'dailySeedText', 'checkKey', 'checkGems',
+      'checkPortal', 'checkEscaped', 'recordsBody', 'threatSentries', 'threatTraps',
+      'threatTeleporters', 'toast', 'settingsDrawer', 'difficultySelect', 'generatorSelect',
+      'endCard', 'endTitle', 'endSubtitle', 'endMedal', 'endStars', 'endGems', 'endMoves',
+      'endScore', 'endTime', 'effBar', 'effPct', 'gemBar', 'gemPct', 'btnNextLevel',
+      'btnReplay', 'btnFlare', 'btnFog', 'btnPause', 'btnSound'
+    ];
+    ids.forEach(function (id) { el[id] = document.getElementById(id); });
   }
-}
 
-/* ---------- the Flare: light pulse + sentry freeze ---------- */
-
-function activateFlare() {
-  var now = performance.now();
-  if (game.finished || game.paused) return;
-  if (game.flareCharges <= 0) { toast('✸ No Flares left this run'); MazeAudio.bump(); return; }
-  if (now < game.flareUntil) return;
-  game.flareCharges--;
-  game.flareStartedAt = now;
-  game.flareUntil = now + FLARE_FREEZE_MS;
-  var w = game.level.w, h = game.level.h;
-  for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
-    var d = Math.sqrt(Math.pow(x - game.hero.x, 2) + Math.pow(y - game.hero.y, 2));
-    if (d <= FLARE_REVEAL_RADIUS) game.seen[y * w + x] = 1;
-  }
-  game.level.sentries.forEach(function (s) { s.frozenUntil = game.flareUntil; s.cooldown = game.flareUntil; });
-  MazeAudio.flare();
-  spawnParticles(game, game.hero.x, game.hero.y, '#ffe98a', 34);
-  spawnParticles(game, game.hero.x, game.hero.y, '#ffffff', 16);
-  spawnPopup(game, game.hero.x, game.hero.y, 'FLARE!', '#ffe98a');
-  toast('✸ Flare! Sentries frozen for 2 s (' + game.flareCharges + ' left)');
-  updateHud();
-}
-
-/* ---------- movement ---------- */
-
-function canMove(x, y, dir) {
-  return !(game.level.walls[y * game.level.w + x] & dir.wall);
-}
-function queueMove(dirName) {
-  var dir = DIRS.filter(function (d) { return d.name === dirName; })[0];
-  if (dir && game.queue.length < 3 && !game.finished && !game.paused) game.queue.push(dir);
-}
-
-function stepHero() {
-  var targetX = Math.round(game.hero.px), targetY = Math.round(game.hero.py);
-  if (Math.abs(game.hero.px - targetX) > 0.02 || Math.abs(game.hero.py - targetY) > 0.02) return;
-  game.hero.px = targetX; game.hero.py = targetY;
-  if (!game.queue.length) return;
-  var dir = game.queue.shift();
-  game.hero.dir = DIRS.indexOf(dir);
-  if (!canMove(game.hero.x, game.hero.y, dir)) { MazeAudio.bump(); return; }
-  game.hero.x += dir.dx; game.hero.y += dir.dy;
-  game.moves++;
-  MazeAudio.step();
-  game.trail.push([game.hero.x, game.hero.y]);
-  if (game.trail.length > 14) game.trail.shift();
-  markExplored();
-  onEnterCell();
-}
-
-function smoothHero(dt) {
-  var speed = dt * 0.011;
-  ['px', 'py'].forEach(function (axis, i) {
-    var target = i === 0 ? game.hero.x : game.hero.y;
-    var diff = target - game.hero[axis];
-    if (Math.abs(diff) <= speed) game.hero[axis] = target;
-    else game.hero[axis] += Math.sign(diff) * speed;
-  });
-}
-
-/* ---------- cell interactions ---------- */
-
-function onEnterCell() {
-  var hx = game.hero.x, hy = game.hero.y, now = performance.now();
-  game.level.gems.forEach(function (g, idx) {
-    if (!game.gemsTaken[idx] && g[0] === hx && g[1] === hy) {
-      game.gemsTaken[idx] = true; game.gemsGot++;
-      game.score += 150;
-      MazeAudio.gem();
-      spawnParticles(game, hx, hy, '#4fe3ff', 16);
-      spawnPopup(game, hx, hy, '+150', '#4fe3ff');
-      toast('◆ Gem collected! +150 (' + game.gemsGot + '/' + game.level.gems.length + ')');
-    }
-  });
-  if (!game.hasKey && game.level.key[0] === hx && game.level.key[1] === hy) {
-    game.hasKey = true; game.score += 300;
-    MazeAudio.key(); setTimeout(function () { MazeAudio.unlock(); }, 340);
-    spawnParticles(game, hx, hy, '#ffd75e', 30);
-    spawnPopup(game, hx, hy, '+300', '#ffd75e');
-    toast('🗝️ Golden Key found! The EXIT PORTAL is open — escape!');
-  }
-  game.level.traps.forEach(function (t, idx) {
-    if (t[0] === hx && t[1] === hy && now >= game.invulnerableUntil) {
-      game.trapFlash[idx] = now;
-      loseHeart('▲ Spike trap! −1 ♥');
-      MazeAudio.trap();
-    }
-  });
-  var tp = game.level.teleporters;
-  if (tp.length === 2 && now >= game.invulnerableUntil) {
-    var from = -1;
-    if (tp[0][0] === hx && tp[0][1] === hy) from = 0;
-    if (tp[1][0] === hx && tp[1][1] === hy) from = 1;
-    if (from >= 0) {
-      var dest = tp[1 - from];
-      spawnParticles(game, hx, hy, '#ff5ce1', 20);
-      game.hero.x = dest[0]; game.hero.y = dest[1];
-      game.hero.px = dest[0]; game.hero.py = dest[1];
-      game.invulnerableUntil = now + 900;
-      MazeAudio.teleport();
-      spawnParticles(game, dest[0], dest[1], '#4fe3ff', 20);
-      markExplored();
-      toast('◎ Teleported across the labyrinth!');
+  // ------------------------------------------------------------------
+  // Persistence: settings and per-biome best scores survive reloads.
+  // ------------------------------------------------------------------
+  function loadPersistedData() {
+    try {
+      const savedSettings = JSON.parse(global.localStorage.getItem('lumenMazeSettingsV3') || 'null');
+      if (savedSettings) settings = Object.assign(settings, savedSettings);
+      records = JSON.parse(global.localStorage.getItem('lumenMazeRecordsV3') || '{}') || {};
+    } catch (err) {
+      records = {};
     }
   }
-  if (game.level.exit[0] === hx && game.level.exit[1] === hy) {
-    if (game.hasKey) finishLevel(true);
-    else { MazeAudio.bump(); toast('🔒 The EXIT PORTAL is locked. Find the Golden Key first!'); }
+
+  function saveSettings() {
+    try { global.localStorage.setItem('lumenMazeSettingsV3', JSON.stringify(settings)); } catch (err) { /* storage unavailable */ }
   }
-  updateHud();
-}
 
-function loseHeart(message) {
-  game.hearts--;
-  game.invulnerableUntil = performance.now() + 1200;
-  MazeAudio.hurt();
-  spawnParticles(game, game.hero.x, game.hero.y, '#ff6b81', 14);
-  toast(message + (game.hearts > 0 ? ' (' + game.hearts + ' left)' : ''));
-  if (game.hearts <= 0) finishLevel(false);
-  updateHud();
-}
+  function saveRecords() {
+    try { global.localStorage.setItem('lumenMazeRecordsV3', JSON.stringify(records)); } catch (err) { /* storage unavailable */ }
+  }
 
-/* ---------- sentry AI: wander toward random far targets, chase when close.
-   A burning Flare freezes every sentry solid: no movement, no catch. ---------- */
+  function computeDailySeed(date) {
+    const stamp = date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+    return (stamp % 900000) + 100000;
+  }
 
-function moveSentries(now) {
-  game.level.sentries.forEach(function (s) {
-    s.px += (s.x - s.px) * 0.08;
-    s.py += (s.y - s.py) * 0.08;
-    if (now < (s.frozenUntil || 0)) return;
-    if (now < s.cooldown) return;
-    s.cooldown = now + 420;
-    var dist = bfsDistances(game.level.walls, game.level.w, game.level.h, s.x, s.y);
-    var heroDist = dist[game.hero.y * game.level.w + game.hero.x];
-    var path = null;
-    if (heroDist >= 0 && heroDist <= 6) {
-      if (!s.alerted) { MazeAudio.alert(); s.alerted = true; }
-      path = bfsPath(game.level.walls, game.level.w, game.level.h, s.x, s.y, game.hero.x, game.hero.y);
-    } else {
-      if (heroDist > 9) s.alerted = false;
-      if (!s.target || (s.target[0] === s.x && s.target[1] === s.y)) {
-        s.target = [Math.floor(Math.random() * game.level.w), Math.floor(Math.random() * game.level.h)];
+  function formatClock(ms) {
+    const totalSeconds = Math.max(0, ms) / 1000;
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds - minutes * 60;
+    return minutes + ':' + (seconds < 10 ? '0' : '') + seconds.toFixed(1);
+  }
+
+  function formatScore(value) {
+    return Math.round(value).toLocaleString('en-US');
+  }
+
+  // ------------------------------------------------------------------
+  // Level construction: maze, key, portal, gems, hazards, sentries.
+  // Par is the honest optimum: start to key, then key to portal.
+  // ------------------------------------------------------------------
+  function buildLevelState(levelIndex, options) {
+    const size = Gen.LEVEL_SIZES[levelIndex];
+    const seed = options.seed;
+    const maze = Gen.generateMaze(size.cols, size.rows, options.generatorKey, seed);
+    const random = Gen.createSeededRandom(seed * 31 + levelIndex * 1013 + 77);
+    const start = { x: 0, y: size.rows - 1 };
+    const excluded = new Set([start.x + ',' + start.y]);
+    const exitSpot = Gen.findFarthestCell(maze, start.x, start.y, excluded);
+    const exit = { x: exitSpot.x, y: exitSpot.y };
+    excluded.add(exit.x + ',' + exit.y);
+    const keySpot = Gen.findFarthestCell(maze, exit.x, exit.y, excluded);
+    const key = { x: keySpot.x, y: keySpot.y, taken: false };
+    const distFromStart = Gen.computeBreadthFirstDistances(maze, start.x, start.y);
+    const distFromKey = Gen.computeBreadthFirstDistances(maze, key.x, key.y);
+    const par = distFromStart[key.y][key.x] + distFromKey[exit.y][exit.x];
+
+    const gemsTotal = levelIndex < 2 ? 7 : 9;
+    const gemSpots = Gen.pickSpreadCells(maze, random, gemsTotal, [start, key, exit], 4);
+    const gems = gemSpots.map(function (spot, index) {
+      return { x: spot.x, y: spot.y, value: index % 3 === 2 ? 300 : 150, taken: false };
+    });
+
+    const trapSpots = Gen.pickSpreadCells(maze, random, TRAP_BASE_COUNT[levelIndex] * 2, [start, key, exit].concat(gemSpots), 3)
+      .filter(function (spot) { return distFromStart[spot.y][spot.x] >= 5; })
+      .slice(0, TRAP_BASE_COUNT[levelIndex]);
+    const traps = trapSpots.map(function (spot, index) {
+      return { x: spot.x, y: spot.y, offset: index * 613, phase: 'down', phaseT: 0 };
+    });
+
+    const teleporters = [];
+    const padAnchors = [start, key, exit].concat(gemSpots, trapSpots);
+    for (let p = 0; p < TELEPORTER_PAIRS[levelIndex]; p++) {
+      const pads = Gen.pickSpreadCells(maze, random, 2, padAnchors, 9);
+      if (pads.length === 2) {
+        teleporters.push({ ax: pads[0].x, ay: pads[0].y, bx: pads[1].x, by: pads[1].y });
+        padAnchors.push(pads[0], pads[1]);
       }
-      path = bfsPath(game.level.walls, game.level.w, game.level.h, s.x, s.y, s.target[0], s.target[1]);
     }
-    if (path && path.length > 1) {
-      s.fx = path[1][0] - s.x; s.fy = path[1][1] - s.y;
-      s.x = path[1][0]; s.y = path[1][1];
+
+    let sentryCount = SENTRY_BASE_COUNT[levelIndex];
+    if (options.difficulty === 'story') sentryCount = Math.max(1, sentryCount - 1);
+    if (options.difficulty === 'hard') sentryCount += 1;
+    const sentryHomes = Gen.pickSpreadCells(maze, random, sentryCount * 2, padAnchors, 5)
+      .filter(function (spot) { return distFromStart[spot.y][spot.x] >= 8; })
+      .slice(0, sentryCount);
+    const sentries = sentryHomes.map(function (home) {
+      const patrolOptions = Gen.collectCellsByDistance(maze, home.x, home.y, 5, 10);
+      const far = patrolOptions.length ? patrolOptions[Gen.randomInt(random, patrolOptions.length)] : home;
+      return {
+        x: home.x, y: home.y, px: home.x, py: home.y,
+        fromX: home.x, fromY: home.y, toX: home.x, toY: home.y,
+        moving: false, moveT: 0, dir: 1, alert: false, alerted: false,
+        frozen: false, lostSightMs: 0, path: [], pathIndex: 0,
+        waypoints: [{ x: home.x, y: home.y }, { x: far.x, y: far.y }], waypointIndex: 1
+      };
+    });
+
+    const motes = [];
+    for (let i = 0; i < 38; i++) {
+      motes.push({
+        x: random() * size.cols, y: random() * size.rows,
+        radius: 1 + random() * 1.8, phase: random() * Math.PI * 2, speed: 0.6 + random() * 0.9
+      });
     }
-    if (s.x === game.hero.x && s.y === game.hero.y && now >= game.invulnerableUntil && !game.finished) {
-      spawnParticles(game, s.x, s.y, '#ff5252', 18);
-      loseHeart('⚔ A sentry caught you! −1 ♥');
-    }
-  });
-}
 
-/* ---------- finishing, medals, records ---------- */
-
-function medalFor(elapsedMs, moves, par) {
-  var ratio = par > 0 ? moves / par : 9;
-  if (ratio <= 1.35) return '🥇';
-  if (ratio <= 1.9) return '🥈';
-  if (ratio <= 2.7) return '🥉';
-  return '✦';
-}
-
-/* Star rating: one for escaping, one for an efficient route,
-   one for a greedy gem haul. */
-function starsFor(moves, par, gemsGot, gemsTotal) {
-  var stars = 1;
-  if (par > 0 && moves <= par * 1.6) stars++;
-  if (gemsTotal > 0 && gemsGot >= Math.ceil(gemsTotal * 0.6)) stars++;
-  return stars;
-}
-
-function finishLevel(won) {
-  if (game.finished) return;
-  game.finished = true;
-  var elapsed = game.elapsed;
-  var medal = won ? medalFor(elapsed, game.moves, game.level.par) : '💀';
-  if (won) {
-    var timeBonus = Math.max(0, 1200 - Math.floor(elapsed / 100));
-    var moveBonus = Math.max(0, (game.level.par * 2 - game.moves) * 4);
-    game.score += 500 + timeBonus + moveBonus + game.hearts * 100;
-    MazeAudio.win();
-    for (var i = 0; i < 5; i++) spawnParticles(game, game.level.exit[0], game.level.exit[1], ['#ffd75e', '#4fe3ff', '#ff5ce1', '#7dffb0', '#c07bff'][i], 22);
-    saveRecord(elapsed, medal);
-  } else MazeAudio.lose();
-  var last = game.levelIndex === 3;
-  $('overlay-medal').textContent = won ? medal : '💀';
-  var stars = won ? starsFor(game.moves, game.level.par, game.gemsGot, game.level.gems.length) : 0;
-  $('overlay-stars').innerHTML = won
-    ? '<span class="star on">★</span>'.repeat(stars) + '<span class="star">★</span>'.repeat(3 - stars)
-    : '';
-  $('overlay-title').textContent = won ? (last ? '🏆 Campaign Complete!' : 'Level Complete!') : 'The Labyrinth Claims You';
-  $('overlay-sub').textContent = won
-    ? (last ? 'You escaped all 4 biomes. The Lumen Maze is yours.' : 'You escaped the ' + game.palette.name.toLowerCase() + '. Next biome awaits.')
-    : 'Your hearts ran out in the ' + game.palette.name.toLowerCase() + '. The maze resets — try a greedier gem route or a safer one.';
-  var effPct = game.level.par > 0 ? Math.min(100, Math.round(game.level.par / Math.max(1, game.moves) * 100)) : 0;
-  var gemPct = game.level.gems.length > 0 ? Math.round(game.gemsGot / game.level.gems.length * 100) : 0;
-  $('overlay-stats').innerHTML =
-    '<div>Time<b>' + fmtTime(elapsed) + '</b></div>' +
-    '<div>Moves / Par<b>' + game.moves + ' / ' + game.level.par + '</b></div>' +
-    '<div>Gems<b>' + game.gemsGot + ' / ' + game.level.gems.length + '</b></div>' +
-    '<div>Score<b>' + game.score.toLocaleString() + '</b></div>' +
-    '<div class="wide">Route efficiency<span class="stat-bar"><span style="width:' + effPct + '%"></span></span></div>' +
-    '<div class="wide">Gem haul<span class="stat-bar gems"><span style="width:' + gemPct + '%"></span></span></div>';
-  $('btn-next').textContent = won && !last ? 'Next Level →' : 'Play Again ↻';
-  $('overlay').classList.remove('hidden');
-  updateHud();
-}
-
-function saveRecord(elapsed, medal) {
-  try {
-    var key = 'lumen-maze-records', rec = JSON.parse(localStorage.getItem(key) || '{}');
-    var b = game.biome;
-    if (!rec[b] || elapsed < rec[b].ms) rec[b] = { ms: elapsed, medal: medal };
-    localStorage.setItem(key, JSON.stringify(rec));
-  } catch (e) { /* storage unavailable: records are optional */ }
-  renderRecords();
-}
-function renderRecords() {
-  var rec = {};
-  try { rec = JSON.parse(localStorage.getItem('lumen-maze-records') || '{}'); } catch (e) { rec = {}; }
-  BIOME_ORDER.forEach(function (b) {
-    $('rec-' + b).textContent = rec[b] ? fmtTime(rec[b].ms) : '—';
-    $('med-' + b).textContent = rec[b] ? rec[b].medal : '·';
-  });
-}
-
-/* ---------- HUD ---------- */
-
-function exploredPercent() {
-  var n = 0;
-  for (var i = 0; i < game.visited.length; i++) if (game.visited[i]) n++;
-  return Math.round(n / game.visited.length * 100);
-}
-
-function updateHud() {
-  if (!game.level) return;
-  $('hud-level').textContent = (game.levelIndex + 1) + ' / 4';
-  $('hud-time').textContent = fmtTime(game.elapsed);
-  $('hud-moves').textContent = game.moves + ' / ' + game.level.par;
-  $('hud-score').textContent = game.score.toLocaleString();
-  $('hud-hearts').textContent = '♥'.repeat(Math.max(0, game.hearts)) + '♡'.repeat(Math.max(0, 3 - game.hearts));
-  $('hud-gems').textContent = '◆ ' + game.gemsGot + '/' + game.level.gems.length;
-  $('hud-flare').textContent = '✸ ×' + game.flareCharges;
-  $('hud-flarebox').classList.toggle('spent', game.flareCharges <= 0);
-  $('btn-flare').textContent = '✸ Flare ×' + game.flareCharges + ' (Space)';
-  $('hud-key').textContent = game.hasKey ? '🗝️ KEY HELD' : '🔒 LOCKED';
-  $('hud-keybox').classList.toggle('unlocked', game.hasKey);
-  $('biome-badge').textContent = game.palette.name;
-  $('objective-text').textContent = game.finished
-    ? (game.hearts > 0 ? 'Objective complete: Escaped!' : 'Objective failed: hearts exhausted')
-    : game.hasKey ? 'Objective: Escape through the EXIT PORTAL!' : 'Objective: Find the Golden Key';
-  $('objective-icon').textContent = game.hasKey ? '✦' : '🗝️';
-  var obj = game.hasKey ? game.level.exit : game.level.key;
-  var dist = bfsDistances(game.level.walls, game.level.w, game.level.h, game.hero.x, game.hero.y);
-  var total = Math.max(1, dist[obj[1] * game.level.w + obj[0]] + game.moves);
-  $('objective-fill').style.width = Math.min(100, Math.round(game.moves / total * 100)) + '%';
-  $('map-explored').textContent = exploredPercent() + '%';
-  $('map-par').textContent = game.level.par;
-  $('run-progress').style.width = Math.round(((game.hasKey ? 1 : 0) + game.gemsGot / Math.max(1, game.level.gems.length) + (game.finished && game.hearts > 0 ? 1 : 0)) / 3 * 100) + '%';
-  $('check-key').textContent = (game.hasKey ? '✓' : '○') + ' Golden Key found';
-  $('check-key').className = game.hasKey ? 'done' : '';
-  $('check-gems').innerHTML = (game.gemsGot === game.level.gems.length ? '✓' : '○') + ' Gems collected <span id="check-gems-n">' + game.gemsGot + '/' + game.level.gems.length + '</span>';
-  $('check-gems').className = game.gemsGot === game.level.gems.length ? 'done' : '';
-  $('check-portal').textContent = (game.hasKey ? '✓' : '○') + ' Portal unlocked';
-  $('check-portal').className = game.hasKey ? 'done' : '';
-  $('check-escape').textContent = (game.finished && game.hearts > 0 ? '✓' : '○') + ' Escaped the level';
-  $('check-escape').className = game.finished && game.hearts > 0 ? 'done' : '';
-  $('threat-sentries').textContent = game.level.sentries.length;
-  $('threat-traps').textContent = game.level.traps.length;
-  $('threat-tele').textContent = game.level.teleporters.length / 2;
-  $('seed-line').textContent = '#' + game.seed;
-  $('footer-status').textContent = game.hasKey ? 'EXIT PORTAL open — run for the light!' : 'Find the key. Mind the spikes. Escape.';
-}
-
-var toastTimer = null;
-function toast(msg) {
-  var el = $('toast');
-  el.textContent = msg;
-  el.classList.remove('hidden');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(function () { el.classList.add('hidden'); }, 2600);
-}
-
-/* ---------- controls ---------- */
-
-function showHint() {
-  var target = game.hasKey ? game.level.exit : game.level.key;
-  game.hintPath = bfsPath(game.level.walls, game.level.w, game.level.h, game.hero.x, game.hero.y, target[0], target[1]);
-  game.hintUntil = performance.now() + 6000;
-  toast(game.hasKey ? '✦ The light shows the way to the EXIT PORTAL' : '✦ The light shows the way to the key');
-}
-function syncBiomeButtons() {
-  document.querySelectorAll('.biome-btn').forEach(function (btn) {
-    btn.classList.toggle('active', btn.dataset.biome === game.biome);
-  });
-}
-function toggleFog() {
-  game.fog = !game.fog;
-  toast(game.fog ? '◐ Lantern fog ON — trust your light' : '◐ Fog of war OFF');
-}
-function openSettings() { $('settings-modal').classList.remove('hidden'); }
-function closeSettings() { $('settings-modal').classList.add('hidden'); }
-
-function bindControls() {
-  document.addEventListener('keydown', function (ev) {
-    var k = ev.key.toLowerCase();
-    var map = { arrowup: 'up', w: 'up', arrowright: 'right', d: 'right', arrowdown: 'down', s: 'down', arrowleft: 'left', a: 'left' };
-    if (map[k]) { queueMove(map[k]); ev.preventDefault(); }
-    else if (k === 'h') showHint();
-    else if (k === 'f') toggleFog();
-    else if (k === ' ') { activateFlare(); ev.preventDefault(); }
-    else if (k === 'n') startLevel(game.levelIndex, false);
-    else if (k === 'r') restartLevel();
-    else if (k === 'p') togglePause();
-    else if (k === 'm') toast(MazeAudio.toggleMute() ? '♪ Sound muted' : '♪ Sound on');
-    else if (k === 'escape') closeSettings();
-  });
-  document.querySelectorAll('#dpad button').forEach(function (btn) {
-    btn.addEventListener('click', function () { queueMove(btn.dataset.dir); });
-  });
-  var touchStart = null;
-  $('maze').addEventListener('touchstart', function (ev) { touchStart = ev.touches[0]; }, { passive: true });
-  $('maze').addEventListener('touchend', function (ev) {
-    if (!touchStart) return;
-    var t = ev.changedTouches[0], dx = t.clientX - touchStart.clientX, dy = t.clientY - touchStart.clientY;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) > 24) queueMove(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
-    touchStart = null;
-  }, { passive: true });
-  $('btn-new').addEventListener('click', function () { startLevel(game.levelIndex, false); });
-  $('btn-hint').addEventListener('click', showHint);
-  $('btn-flare').addEventListener('click', activateFlare);
-  $('btn-fog').addEventListener('click', toggleFog);
-  $('btn-pause').addEventListener('click', togglePause);
-  $('btn-sound').addEventListener('click', function () { toast(MazeAudio.toggleMute() ? '♪ Sound muted' : '♪ Sound on'); });
-  $('btn-settings').addEventListener('click', openSettings);
-  $('btn-settings-close').addEventListener('click', closeSettings);
-  $('settings-modal').addEventListener('click', function (ev) { if (ev.target === $('settings-modal')) closeSettings(); });
-  $('btn-next').addEventListener('click', function () {
-    if (game.levelIndex < 3 && game.hearts > 0) startLevel(game.levelIndex + 1, true);
-    else startLevel(0, false);
-  });
-  $('btn-replay').addEventListener('click', restartLevel);
-  $('difficulty').addEventListener('change', function (ev) { game.difficulty = parseInt(ev.target.value, 10); startLevel(game.levelIndex, false); });
-  $('generator').addEventListener('change', function (ev) { game.generator = ev.target.value; startLevel(game.levelIndex, false); });
-  document.querySelectorAll('.biome-btn').forEach(function (btn) {
-    btn.addEventListener('click', function () { startLevel(BIOME_ORDER.indexOf(btn.dataset.biome), false); });
-  });
-}
-function togglePause() {
-  game.paused = !game.paused;
-  if (!game.paused) game.startedAt = performance.now() - game.elapsed;
-  toast(game.paused ? '⏸ Paused — timer frozen' : '▶ Resumed');
-}
-
-/* ---------- main loop ---------- */
-
-var lastFrame = 0;
-function frame(now) {
-  var dt = Math.min(50, now - (lastFrame || now));
-  lastFrame = now;
-  if (!game.paused && !game.finished) {
-    game.elapsed = now - game.startedAt;
-    stepHero();
-    smoothHero(dt);
-    moveSentries(now);
+    const fresh = {
+      levelIndex: levelIndex, biomeIndex: levelIndex, maze: maze, seed: seed,
+      generatorKey: options.generatorKey, difficulty: options.difficulty,
+      start: start, exit: exit, key: key, gems: gems, traps: traps,
+      teleporters: teleporters, sentries: sentries, motes: motes,
+      hero: {
+        x: start.x, y: start.y, px: start.x, py: start.y,
+        fromX: start.x, fromY: start.y, toX: start.x, toY: start.y,
+        moving: false, moveT: 0, dir: 1, trail: []
+      },
+      hasKey: false, hearts: 3, moves: 0, par: par, displayPar: par,
+      score: 0, gemsGot: 0, gemsTotal: gems.length, flares: 3,
+      elapsedMs: 0, clockMs: 0, paused: false, finished: false, escaped: false,
+      fogOn: settings.fogOn, hintUntil: 0, hintPath: null,
+      flareUntil: 0, flareActive: false, flareX: start.x, flareY: start.y,
+      freezeUntil: 0, invulnUntil: 0, invulnerable: false,
+      teleportReadyAt: 0, guardianAlert: false,
+      explored: new Set(), traveledSet: new Set(), trailPath: [{ x: start.x, y: start.y }],
+      popups: [], autoPath: [], demo: false, victory: null,
+      distFromStart: distFromStart, distFromKey: distFromKey,
+      dailySeed: computeDailySeed(new Date())
+    };
+    fresh.traveledSet.add(start.x + ',' + start.y);
+    markExploredAround(fresh, start.x, start.y, 3);
+    updateTrapPhases(fresh);
+    return fresh;
   }
-  if (!game.paused) {
-    game.popups = game.popups.filter(function (p) { p.life -= dt * 0.0009; return p.life > 0; });
-  }
-  var ctx = $('maze').getContext('2d');
-  renderGame(ctx, game, now, dt);
-  renderMinimap($('minimap').getContext('2d'), game);
-  if (!game.paused) $('hud-time').textContent = fmtTime(game.elapsed);
-  requestAnimationFrame(frame);
-}
 
-bindControls();
-renderRecords();
-startLevel(0, false);
-requestAnimationFrame(frame);
+  function markExploredAround(target, centerX, centerY, radius) {
+    const maze = target.maze;
+    const seen = new Set([centerX + ',' + centerY]);
+    let frontier = [{ x: centerX, y: centerY }];
+    target.explored.add(centerX + ',' + centerY);
+    for (let depth = 0; depth < radius; depth++) {
+      const next = [];
+      frontier.forEach(function (spot) {
+        Gen.openNeighbours(maze.cells, maze.cols, maze.rows, spot.x, spot.y).forEach(function (n) {
+          const key = n.x + ',' + n.y;
+          if (!seen.has(key)) {
+            seen.add(key);
+            target.explored.add(key);
+            next.push(n);
+          }
+        });
+      });
+      frontier = next;
+    }
+  }
+
+  function updateTrapPhases(target) {
+    target.traps.forEach(function (trap) {
+      const t = (target.clockMs + trap.offset) % TRAP_CYCLE_MS;
+      if (t < 1200) { trap.phase = 'down'; trap.phaseT = t / 1200; }
+      else if (t < 1650) { trap.phase = 'warn'; trap.phaseT = (t - 1200) / 450; }
+      else { trap.phase = 'up'; trap.phaseT = (t - 1650) / 750; }
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Hero movement: one grid step at a time, smoothly tweened, driven
+  // by held keys or by a click-to-walk path.
+  // ------------------------------------------------------------------
+  function tryStartHeroStep(dirIndex) {
+    const hero = state.hero;
+    if (hero.moving || state.finished) return;
+    hero.dir = dirIndex;
+    if (!Gen.canStep(state.maze.cells, state.maze.cols, state.maze.rows, hero.x, hero.y, dirIndex)) {
+      if (state.clockMs - bumpSoundAt > 220) {
+        bumpSoundAt = state.clockMs;
+        Audio.playBumpSound();
+      }
+      state.autoPath = [];
+      return;
+    }
+    const dir = Gen.DIRECTIONS[dirIndex];
+    hero.fromX = hero.x;
+    hero.fromY = hero.y;
+    hero.toX = hero.x + dir.dx;
+    hero.toY = hero.y + dir.dy;
+    hero.moving = true;
+    hero.moveT = 0;
+  }
+
+  function updateHeroTween(dt) {
+    const hero = state.hero;
+    hero.trail.push({ x: hero.px, y: hero.py });
+    if (hero.trail.length > 14) hero.trail.shift();
+    if (!hero.moving) {
+      if (state.autoPath.length > 0) {
+        const next = state.autoPath[0];
+        const dx = next.x - hero.x;
+        const dy = next.y - hero.y;
+        const dirIndex = Gen.DIRECTIONS.findIndex(function (d) { return d.dx === dx && d.dy === dy; });
+        if (dirIndex >= 0) {
+          state.autoPath.shift();
+          tryStartHeroStep(dirIndex);
+        } else {
+          state.autoPath = [];
+        }
+      } else if (heldDirections.length > 0) {
+        tryStartHeroStep(heldDirections[heldDirections.length - 1]);
+      }
+      return;
+    }
+    hero.moveT += dt / HERO_STEP_MS;
+    if (hero.moveT >= 1) {
+      hero.px = hero.toX;
+      hero.py = hero.toY;
+      hero.x = hero.toX;
+      hero.y = hero.toY;
+      hero.moving = false;
+      onHeroArriveCell();
+    } else {
+      hero.px = hero.fromX + (hero.toX - hero.fromX) * hero.moveT;
+      hero.py = hero.fromY + (hero.toY - hero.fromY) * hero.moveT;
+    }
+  }
+
+  function addScorePopup(x, y, text, color) {
+    state.popups.push({ x: x, y: y, text: text, color: color || '#ffd970', bornMs: state.clockMs });
+  }
+
+  function onHeroArriveCell() {
+    const hero = state.hero;
+    state.moves++;
+    state.traveledSet.add(hero.x + ',' + hero.y);
+    state.trailPath.push({ x: hero.x, y: hero.y });
+    markExploredAround(state, hero.x, hero.y, 3);
+    Audio.playStepSound();
+
+    state.gems.forEach(function (gem) {
+      if (!gem.taken && gem.x === hero.x && gem.y === hero.y) {
+        gem.taken = true;
+        state.gemsGot++;
+        state.score += gem.value;
+        addScorePopup(gem.x, gem.y, '+' + gem.value, gem.value >= 300 ? '#ff9ae2' : '#ffd970');
+        Audio.playGemSound(gem.value >= 300);
+      }
+    });
+
+    if (!state.key.taken && state.key.x === hero.x && state.key.y === hero.y) {
+      state.key.taken = true;
+      state.hasKey = true;
+      state.score += 250;
+      addScorePopup(hero.x, hero.y, 'KEY +250', '#ffd970');
+      Audio.playKeySound();
+      showToast('Golden Key claimed — the portal is open!');
+    }
+
+    if (state.clockMs >= state.teleportReadyAt) {
+      for (let i = 0; i < state.teleporters.length; i++) {
+        const pair = state.teleporters[i];
+        let dest = null;
+        if (pair.ax === hero.x && pair.ay === hero.y) dest = { x: pair.bx, y: pair.by };
+        if (pair.bx === hero.x && pair.by === hero.y) dest = { x: pair.ax, y: pair.ay };
+        if (dest) {
+          hero.x = dest.x; hero.y = dest.y; hero.px = dest.x; hero.py = dest.y;
+          hero.fromX = dest.x; hero.fromY = dest.y; hero.toX = dest.x; hero.toY = dest.y;
+          hero.trail = [];
+          state.autoPath = [];
+          state.traveledSet.add(dest.x + ',' + dest.y);
+          state.trailPath.push({ x: dest.x, y: dest.y });
+          markExploredAround(state, dest.x, dest.y, 3);
+          state.teleportReadyAt = state.clockMs + TELEPORT_COOLDOWN_MS;
+          addScorePopup(dest.x, dest.y, 'WARP', '#8ef3ff');
+          Audio.playTeleportSound();
+          break;
+        }
+      }
+    }
+
+    if (hero.x === state.exit.x && hero.y === state.exit.y) {
+      if (state.hasKey) {
+        finishLevel(true);
+      } else if (state.clockMs - sealedToastAt > 1800) {
+        sealedToastAt = state.clockMs;
+        showToast('The portal is sealed — find the Golden Key first.');
+        Audio.playBumpSound();
+      }
+    }
+    refreshHud();
+  }
+
+  // ------------------------------------------------------------------
+  // Hazards: spikes bite on their up-beat; a sentry's touch sends the
+  // hero back to the entrance with one heart fewer.
+  // ------------------------------------------------------------------
+  function loseHeart(cause, respawn) {
+    if (state.invulnerable || state.finished) return;
+    state.hearts--;
+    Audio.playHurtSound();
+    addScorePopup(state.hero.x, state.hero.y, '-1 ♥', '#ff7b8a');
+    if (state.hearts <= 0) {
+      finishLevel(false);
+      refreshHud();
+      return;
+    }
+    state.invulnUntil = state.clockMs + 2000;
+    if (respawn) {
+      const hero = state.hero;
+      hero.x = state.start.x; hero.y = state.start.y;
+      hero.px = state.start.x; hero.py = state.start.y;
+      hero.fromX = state.start.x; hero.fromY = state.start.y;
+      hero.toX = state.start.x; hero.toY = state.start.y;
+      hero.moving = false;
+      hero.trail = [];
+      state.autoPath = [];
+      state.trailPath = [{ x: state.start.x, y: state.start.y }];
+      state.sentries.forEach(function (sentry) { sentry.alert = false; sentry.alerted = false; sentry.path = []; });
+      showToast(cause === 'sentry' ? 'Caught by a sentry! Back to the entrance.' : 'Ouch! Back to the entrance.');
+    } else {
+      showToast('Spikes! One heart lost.');
+    }
+    refreshHud();
+  }
+
+  function checkHazardContact() {
+    if (state.finished) return;
+    state.invulnerable = state.clockMs < state.invulnUntil;
+    const hero = state.hero;
+    state.traps.forEach(function (trap) {
+      if (trap.phase === 'up' && trap.x === hero.x && trap.y === hero.y && !hero.moving) {
+        Audio.playTrapSound();
+        loseHeart('spikes', false);
+      }
+    });
+    state.sentries.forEach(function (sentry) {
+      if (sentry.frozen) return;
+      const dx = sentry.px - hero.px;
+      const dy = sentry.py - hero.py;
+      if (dx * dx + dy * dy < 0.16) loseHeart('sentry', true);
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Sentry brain: patrol between waypoints; a hero inside the red
+  // vision cone with clear line of sight triggers a chase.
+  // ------------------------------------------------------------------
+  function hasLineOfSight(fromX, fromY, toX, toY) {
+    const steps = 16;
+    let prevCellX = Math.floor(fromX);
+    let prevCellY = Math.floor(fromY);
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const px = fromX + (toX - fromX) * t;
+      const py = fromY + (toY - fromY) * t;
+      const cellX = Math.floor(px);
+      const cellY = Math.floor(py);
+      if (cellX === prevCellX && cellY === prevCellY) continue;
+      const stepX = cellX - prevCellX;
+      const stepY = cellY - prevCellY;
+      if (Math.abs(stepX) + Math.abs(stepY) === 1) {
+        const dirIndex = Gen.DIRECTIONS.findIndex(function (d) { return d.dx === stepX && d.dy === stepY; });
+        if (!Gen.canStep(state.maze.cells, state.maze.cols, state.maze.rows, prevCellX, prevCellY, dirIndex)) return false;
+      } else {
+        return false;
+      }
+      prevCellX = cellX;
+      prevCellY = cellY;
+    }
+    return true;
+  }
+
+  function sentryCanSeeHero(sentry) {
+    const hero = state.hero;
+    const dx = (hero.px + 0.5) - (sentry.px + 0.5);
+    const dy = (hero.py + 0.5) - (sentry.py + 0.5);
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    if (distance > 4.2) return false;
+    if (distance < 0.6) return true;
+    const facing = [ -Math.PI / 2, 0, Math.PI / 2, Math.PI ][sentry.dir];
+    let diff = Math.atan2(dy, dx) - facing;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    if (Math.abs(diff) > 0.66) return false;
+    return hasLineOfSight(sentry.px + 0.5, sentry.py + 0.5, hero.px + 0.5, hero.py + 0.5);
+  }
+
+  function planSentryPath(sentry, targetX, targetY) {
+    const path = Gen.computeBreadthFirstPath(state.maze, sentry.x, sentry.y, targetX, targetY);
+    sentry.path = path ? path.slice(1) : [];
+    sentry.pathIndex = 0;
+  }
+
+  function updateSentry(sentry, dt) {
+    sentry.frozen = state.clockMs < state.freezeUntil;
+    if (sentry.frozen) return;
+    const seesHero = sentryCanSeeHero(sentry);
+    if (seesHero) {
+      sentry.lostSightMs = 0;
+      if (!sentry.alert) {
+        sentry.alert = true;
+        if (!sentry.alerted) {
+          sentry.alerted = true;
+          Audio.playAlertSound();
+        }
+      }
+    } else {
+      sentry.lostSightMs += dt;
+      if (sentry.lostSightMs > 1600) {
+        sentry.alert = false;
+        sentry.alerted = false;
+      }
+    }
+    if (!sentry.moving) {
+      if (sentry.alert) {
+        planSentryPath(sentry, state.hero.x, state.hero.y);
+      } else if (sentry.pathIndex >= sentry.path.length) {
+        const waypoint = sentry.waypoints[sentry.waypointIndex % sentry.waypoints.length];
+        sentry.waypointIndex++;
+        planSentryPath(sentry, waypoint.x, waypoint.y);
+      }
+      if (sentry.pathIndex < sentry.path.length) {
+        const next = sentry.path[sentry.pathIndex++];
+        const dirIndex = Gen.DIRECTIONS.findIndex(function (d) {
+          return sentry.x + d.dx === next.x && sentry.y + d.dy === next.y;
+        });
+        if (dirIndex >= 0) {
+          sentry.dir = dirIndex;
+          sentry.fromX = sentry.x;
+          sentry.fromY = sentry.y;
+          sentry.toX = next.x;
+          sentry.toY = next.y;
+          sentry.moving = true;
+          sentry.moveT = 0;
+        }
+      }
+      return;
+    }
+    const interval = SENTRY_SPEED_MS[state.difficulty] * (sentry.alert ? 0.72 : 1);
+    sentry.moveT += dt / interval;
+    if (sentry.moveT >= 1) {
+      sentry.x = sentry.toX;
+      sentry.y = sentry.toY;
+      sentry.px = sentry.toX;
+      sentry.py = sentry.toY;
+      sentry.moving = false;
+    } else {
+      sentry.px = sentry.fromX + (sentry.toX - sentry.fromX) * sentry.moveT;
+      sentry.py = sentry.fromY + (sentry.toY - sentry.fromY) * sentry.moveT;
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Tools: flare, hint, fog, pause, sound.
+  // ------------------------------------------------------------------
+  function useFlare() {
+    if (!state || state.finished || state.paused) return;
+    if (state.flares <= 0) {
+      showToast('No flares left — the dark is yours to brave.');
+      return;
+    }
+    state.flares--;
+    state.flareUntil = state.clockMs + FLARE_DURATION_MS;
+    state.freezeUntil = state.clockMs + FLARE_DURATION_MS;
+    state.flareX = state.hero.x;
+    state.flareY = state.hero.y;
+    markExploredAround(state, state.hero.x, state.hero.y, 6);
+    addScorePopup(state.hero.x, state.hero.y, 'FLARE', '#ffe9a3');
+    Audio.playFlareSound();
+    refreshHud();
+  }
+
+  function computeHintPath() {
+    const target = state.hasKey ? state.exit : state.key;
+    return Gen.computeBreadthFirstPath(state.maze, state.hero.x, state.hero.y, target.x, target.y);
+  }
+
+  function showHint() {
+    if (!state || state.finished) return;
+    state.hintUntil = state.clockMs + HINT_DURATION_MS;
+    state.hintPath = computeHintPath();
+    Audio.playTone(987.77, 160, 'sine', 0.12);
+  }
+
+  function toggleFog() {
+    settings.fogOn = !settings.fogOn;
+    state.fogOn = settings.fogOn;
+    saveSettings();
+    refreshHud();
+  }
+
+  function togglePause() {
+    if (!state || state.finished) return;
+    state.paused = !state.paused;
+    refreshHud();
+  }
+
+  function toggleSound() {
+    Audio.toggleMute();
+    refreshHud();
+  }
+
+  function showToast(text) {
+    if (!el.toast) return;
+    el.toast.textContent = text;
+    el.toast.classList.add('visible');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.toast.classList.remove('visible'); }, 2600);
+  }
+
+  // ------------------------------------------------------------------
+  // Scoring and the victory card.
+  // ------------------------------------------------------------------
+  function medalForStars(stars) {
+    if (stars >= 3) return { emoji: '🥇', label: 'Gold Medal' };
+    if (stars === 2) return { emoji: '🥈', label: 'Silver Medal' };
+    if (stars === 1) return { emoji: '🥉', label: 'Bronze Medal' };
+    return { emoji: '✦', label: 'No Medal' };
+  }
+
+  function finishLevel(escaped) {
+    state.finished = true;
+    state.escaped = escaped;
+    state.autoPath = [];
+    if (escaped) {
+      const seconds = state.elapsedMs / 1000;
+      const parTime = state.par * 0.55;
+      const timeBonus = Math.max(0, Math.min(800, Math.round((parTime * 2 - seconds) * 4)));
+      const moveBonus = state.moves <= state.par ? 500 : Math.max(0, 500 - (state.moves - state.par) * 6);
+      state.score += timeBonus + moveBonus;
+      const gemRatio = state.gemsTotal ? state.gemsGot / state.gemsTotal : 0;
+      let stars = 1;
+      if (gemRatio >= 0.7 && state.moves <= state.par * 1.25) stars = 3;
+      else if (gemRatio >= 0.4 || state.moves <= state.par * 1.5) stars = 2;
+      const medal = medalForStars(stars);
+      state.victory = {
+        stars: stars, medal: medal, timeBonus: timeBonus, moveBonus: moveBonus,
+        efficiency: Math.min(100, Math.round(state.par / Math.max(1, state.moves) * 100)),
+        gemHaul: Math.round(gemRatio * 100)
+      };
+      const record = records[state.levelIndex] || { best: 0, medal: '' };
+      if (state.score > record.best) {
+        records[state.levelIndex] = { best: state.score, medal: medal.emoji };
+        saveRecords();
+      }
+      Audio.playPortalSound();
+      setTimeout(function () { Audio.playVictorySound(); }, 350);
+    } else {
+      state.victory = { stars: 0, medal: medalForStars(0), timeBonus: 0, moveBonus: 0, efficiency: 0, gemHaul: 0 };
+      Audio.playDefeatSound();
+    }
+    showEndCard();
+    refreshHud();
+  }
+
+  function starText(stars) {
+    let text = '';
+    for (let i = 0; i < 3; i++) text += i < stars ? '★' : '☆';
+    return text;
+  }
+
+  function showEndCard() {
+    const victory = state.victory;
+    const biome = Render.BIOMES[state.biomeIndex];
+    el.endTitle.textContent = state.escaped ? 'Level Complete' : 'The Maze Prevails';
+    el.endSubtitle.textContent = state.escaped
+      ? biome.name + ' cleared — the lantern burns brighter.'
+      : 'Your lantern guttered out in ' + biome.name + '.';
+    el.endMedal.textContent = victory.medal.emoji + ' ' + victory.medal.label;
+    el.endStars.textContent = starText(victory.stars);
+    el.endGems.textContent = state.gemsGot + '/' + state.gemsTotal;
+    el.endMoves.textContent = state.moves + '/' + state.displayPar;
+    el.endScore.textContent = formatScore(state.score);
+    el.endTime.textContent = formatClock(state.elapsedMs);
+    el.effBar.style.width = victory.efficiency + '%';
+    el.effPct.textContent = victory.efficiency + '%';
+    el.gemBar.style.width = victory.gemHaul + '%';
+    el.gemPct.textContent = victory.gemHaul + '%';
+    if (state.escaped && state.levelIndex < 3) {
+      el.btnNextLevel.textContent = 'Next Level ▸';
+      el.btnNextLevel.style.display = '';
+    } else if (state.escaped) {
+      el.btnNextLevel.textContent = 'Campaign Complete — Play Again';
+      el.btnNextLevel.style.display = '';
+    } else {
+      el.btnNextLevel.style.display = 'none';
+    }
+    el.btnReplay.textContent = state.escaped ? 'Replay Level' : 'Try Again';
+    el.endCard.classList.add('visible');
+  }
+
+  function hideEndCard() {
+    el.endCard.classList.remove('visible');
+  }
+
+  // ------------------------------------------------------------------
+  // HUD and side panels.
+  // ------------------------------------------------------------------
+  function refreshHud() {
+    if (!state) return;
+    const biome = Render.BIOMES[state.biomeIndex];
+    el.hudLevel.textContent = (state.levelIndex + 1) + '/4';
+    el.hudTime.textContent = formatClock(state.elapsedMs);
+    el.hudMoves.textContent = state.moves + ' / ' + state.displayPar;
+    el.hudScore.textContent = formatScore(state.score);
+    let heartsHtml = '';
+    for (let i = 0; i < 3; i++) {
+      heartsHtml += '<span class="' + (i < state.hearts ? 'heart-on' : 'heart-off') + '">♥</span>';
+    }
+    el.hudHearts.innerHTML = heartsHtml;
+    el.hudGems.textContent = state.gemsGot + '/' + state.gemsTotal;
+    el.hudFlare.textContent = '×' + state.flares;
+    el.hudKey.textContent = state.hasKey ? 'HELD' : 'LOCKED';
+    el.hudKey.classList.toggle('held', state.hasKey);
+
+    el.objectiveText.textContent = state.hasKey ? 'Escape through the portal!' : 'Objective: Find the Golden Key';
+    el.biomeTag.textContent = biome.name;
+    const heroDistToKey = state.distFromKey[state.hero.y][state.hero.x];
+    const heroDistFromStart = state.distFromStart[state.hero.y][state.hero.x];
+    let progress = 0;
+    if (state.hasKey) {
+      const keyToExit = state.distFromKey[state.exit.y][state.exit.x];
+      const heroToExit = Gen.computeBreadthFirstDistances(state.maze, state.exit.x, state.exit.y)[state.hero.y][state.hero.x];
+      progress = 50 + 50 * (keyToExit > 0 ? Math.max(0, 1 - heroToExit / keyToExit) : 1);
+    } else {
+      const startToKey = state.distFromStart[state.key.y][state.key.x];
+      progress = startToKey > 0 ? 50 * Math.max(0, Math.min(1, heroDistFromStart / startToKey)) : 0;
+      void heroDistToKey;
+    }
+    el.objectiveFill.style.width = Math.round(progress) + '%';
+
+    const totalCells = state.maze.cols * state.maze.rows;
+    el.exploredPct.textContent = Math.round(state.explored.size / totalCells * 100) + '%';
+    el.parText.textContent = 'Par ' + state.displayPar + ' steps';
+    el.dailySeedText.textContent = 'Daily Seed #' + state.dailySeed;
+    setChecklistItem(el.checkKey, state.hasKey, 'Golden Key found');
+    setChecklistItem(el.checkGems, state.gemsGot >= state.gemsTotal, 'Gems collected ' + state.gemsGot + '/' + state.gemsTotal);
+    setChecklistItem(el.checkPortal, state.hasKey, 'Portal unlocked');
+    setChecklistItem(el.checkEscaped, state.escaped, 'Escaped the level');
+    el.threatSentries.textContent = state.sentries.length;
+    el.threatTraps.textContent = state.traps.length;
+    el.threatTeleporters.textContent = state.teleporters.length;
+
+    el.btnFlare.textContent = 'Flare ×' + state.flares + ' (Space)';
+    el.btnFog.textContent = 'Fog: ' + (state.fogOn ? 'On' : 'Off') + ' (F)';
+    el.btnPause.textContent = (state.paused ? 'Resume' : 'Pause') + ' (P)';
+    el.btnSound.textContent = 'Sound: ' + (Audio.isMuted() ? 'Off' : 'On') + ' (M)';
+    document.querySelectorAll('.biome-btn').forEach(function (button) {
+      button.classList.toggle('active', Number(button.getAttribute('data-level')) === state.levelIndex);
+    });
+    renderRecordsTable();
+  }
+
+  function setChecklistItem(node, done, label) {
+    node.innerHTML = '<span class="check-mark">' + (done ? '☑' : '☐') + '</span> ' + label;
+    node.classList.toggle('done', done);
+  }
+
+  function renderRecordsTable() {
+    let html = '';
+    Render.BIOMES.forEach(function (biome, index) {
+      const record = records[index];
+      html += '<tr><td>' + biome.name + '</td><td>' + (record ? formatScore(record.best) : '—') + '</td><td>' + (record ? record.medal : '—') + '</td></tr>';
+    });
+    el.recordsBody.innerHTML = html;
+  }
+
+  // ------------------------------------------------------------------
+  // Frame loop.
+  // ------------------------------------------------------------------
+  function updateWorld(dt) {
+    state.clockMs += dt;
+    if (!state.finished) state.elapsedMs += dt;
+    state.flareActive = state.clockMs < state.flareUntil;
+    state.invulnerable = state.clockMs < state.invulnUntil;
+    updateHeroTween(dt);
+    state.sentries.forEach(function (sentry) { updateSentry(sentry, dt); });
+    updateTrapPhases(state);
+    checkHazardContact();
+    const distToExit = Math.abs(state.hero.x - state.exit.x) + Math.abs(state.hero.y - state.exit.y);
+    state.guardianAlert = !state.hasKey && distToExit <= 3;
+    if (state.clockMs < state.hintUntil) {
+      state.hintPath = computeHintPath();
+    } else {
+      state.hintPath = null;
+    }
+    state.popups = state.popups.filter(function (popup) { return state.clockMs - popup.bornMs < 1600; });
+    hudTimerMs += dt;
+    if (hudTimerMs > 120) {
+      hudTimerMs = 0;
+      refreshHud();
+    }
+  }
+
+  function renderFrame() {
+    const ctx = el.mazeCanvas.getContext('2d');
+    Render.drawMazeScene(ctx, state, layout);
+    const mapCtx = el.mapCanvas.getContext('2d');
+    Render.drawExplorerMap(mapCtx, state);
+  }
+
+  function frameLoop(timestamp) {
+    global.requestAnimationFrame(frameLoop);
+    if (!state) return;
+    const dt = Math.min(50, lastFrameAt ? timestamp - lastFrameAt : 16);
+    lastFrameAt = timestamp;
+    if (!state.paused && !state.demo) updateWorld(dt);
+    renderFrame();
+  }
+
+  // ------------------------------------------------------------------
+  // Level flow and input wiring.
+  // ------------------------------------------------------------------
+  function startLevel(levelIndex, options) {
+    const opts = options || {};
+    const seed = opts.seed !== undefined ? opts.seed : (computeDailySeed(new Date()) * 1000 + levelIndex * 7919);
+    state = buildLevelState(levelIndex, {
+      seed: seed,
+      generatorKey: opts.generatorKey || settings.generatorKey,
+      difficulty: opts.difficulty || settings.difficulty
+    });
+    layout = Render.computeMazeLayout(el.mazeCanvas, state.maze.cols, state.maze.rows);
+    heldDirections = [];
+    hideEndCard();
+    refreshHud();
+    renderFrame();
+    return state;
+  }
+
+  function startRandomMaze() {
+    const seed = Math.floor(Math.random() * 900000000) + 1000;
+    startLevel(state.levelIndex, { seed: seed });
+    showToast('A new ' + Render.BIOMES[state.biomeIndex].name + ' maze takes shape.');
+  }
+
+  const KEY_DIRECTIONS = {
+    ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3
+  };
+
+  function onKeyDown(event) {
+    Audio.ensureAudioContext();
+    if (event.code in KEY_DIRECTIONS) {
+      event.preventDefault();
+      const dir = KEY_DIRECTIONS[event.code];
+      if (!heldDirections.includes(dir)) heldDirections.push(dir);
+      state.autoPath = [];
+      return;
+    }
+    if (event.code === 'Space') { event.preventDefault(); useFlare(); }
+    else if (event.code === 'KeyH') showHint();
+    else if (event.code === 'KeyF') toggleFog();
+    else if (event.code === 'KeyP') togglePause();
+    else if (event.code === 'KeyM') toggleSound();
+  }
+
+  function onKeyUp(event) {
+    if (event.code in KEY_DIRECTIONS) {
+      const dir = KEY_DIRECTIONS[event.code];
+      heldDirections = heldDirections.filter(function (d) { return d !== dir; });
+    }
+  }
+
+  function onCanvasClick(event) {
+    Audio.ensureAudioContext();
+    if (!state || state.finished || state.paused) return;
+    const rect = el.mazeCanvas.getBoundingClientRect();
+    const scaleX = el.mazeCanvas.width / rect.width;
+    const scaleY = el.mazeCanvas.height / rect.height;
+    const px = (event.clientX - rect.left) * scaleX;
+    const py = (event.clientY - rect.top) * scaleY;
+    const cellX = Math.floor((px - layout.offsetX) / layout.cell);
+    const cellY = Math.floor((py - layout.offsetY) / layout.cell);
+    if (cellX < 0 || cellY < 0 || cellX >= state.maze.cols || cellY >= state.maze.rows) return;
+    const path = Gen.computeBreadthFirstPath(state.maze, state.hero.x, state.hero.y, cellX, cellY);
+    if (path && path.length > 1) state.autoPath = path.slice(1);
+  }
+
+  function wireInterface() {
+    document.querySelectorAll('.biome-btn').forEach(function (button) {
+      button.addEventListener('click', function () {
+        Audio.ensureAudioContext();
+        startLevel(Number(button.getAttribute('data-level')));
+      });
+    });
+    document.getElementById('btnNew').addEventListener('click', function () { Audio.ensureAudioContext(); startRandomMaze(); });
+    el.btnFlare.addEventListener('click', function () { Audio.ensureAudioContext(); useFlare(); });
+    document.getElementById('btnHint').addEventListener('click', function () { Audio.ensureAudioContext(); showHint(); });
+    el.btnFog.addEventListener('click', toggleFog);
+    el.btnPause.addEventListener('click', togglePause);
+    el.btnSound.addEventListener('click', toggleSound);
+    document.getElementById('btnSettings').addEventListener('click', function () {
+      el.settingsDrawer.classList.toggle('open');
+    });
+    el.difficultySelect.value = settings.difficulty;
+    el.generatorSelect.value = settings.generatorKey;
+    el.difficultySelect.addEventListener('change', function () {
+      settings.difficulty = el.difficultySelect.value;
+      state.difficulty = settings.difficulty;
+      saveSettings();
+      showToast('Difficulty set — sentries adjust at once.');
+    });
+    el.generatorSelect.addEventListener('change', function () {
+      settings.generatorKey = el.generatorSelect.value;
+      saveSettings();
+      startRandomMaze();
+    });
+    el.btnNextLevel.addEventListener('click', function () {
+      const next = state.levelIndex < 3 ? state.levelIndex + 1 : 0;
+      startLevel(next);
+    });
+    el.btnReplay.addEventListener('click', function () {
+      startLevel(state.levelIndex, { seed: state.seed });
+    });
+    el.mazeCanvas.addEventListener('click', onCanvasClick);
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('keyup', onKeyUp);
+  }
+
+  function bootGame() {
+    cacheElements();
+    loadPersistedData();
+    wireInterface();
+    const params = new URLSearchParams(global.location.search);
+    const scene = params.get('scene');
+    if (scene && global.LumenDemo) {
+      global.LumenDemo.applyScene(scene);
+    } else {
+      startLevel(0);
+    }
+    global.requestAnimationFrame(frameLoop);
+  }
+
+  // Demo staging hooks used by demo-scenes.js for screenshots.
+  global.LumenGame = {
+    startLevel: startLevel,
+    getState: function () { return state; },
+    getLayout: function () { return layout; },
+    refreshHud: refreshHud,
+    renderFrame: renderFrame,
+    computeHintPath: computeHintPath,
+    markExploredAround: function (x, y, radius) { markExploredAround(state, x, y, radius); },
+    addScorePopup: addScorePopup,
+    setDemoClock: function (clockMs, elapsedMs) {
+      state.demo = true;
+      state.clockMs = clockMs;
+      state.elapsedMs = elapsedMs;
+      state.flareActive = state.clockMs < state.flareUntil;
+      state.invulnerable = false;
+    },
+    relayout: function () {
+      layout = Render.computeMazeLayout(el.mazeCanvas, state.maze.cols, state.maze.rows);
+    },
+    finishLevelForDemo: function () {
+      state.finished = true;
+      state.escaped = true;
+      showEndCard();
+      refreshHud();
+      renderFrame();
+    }
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootGame);
+  } else {
+    bootGame();
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
