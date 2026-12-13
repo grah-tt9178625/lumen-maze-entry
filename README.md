@@ -1,10 +1,12 @@
-# Lumen Maze
+# LUMEN MAZE — 4 Biomes, 3 Generators, One Golden Key
 
-**Find the golden key, gather the gems, and escape the labyrinth.**
+**Find the golden key, grab the gems, dodge the sentries — and escape
+all four biomes.**
 
-A complete maze game in a **single HTML file** (`game/index.html`). No
-server, no build step, no dependencies, no network — open the file in a
-browser and play. Works fully offline, on desktop and mobile.
+A complete roguelike maze game in plain static files (`game/`). No
+server, no build step, no dependencies, no network — open
+`game/index.html` in a browser and play. Works fully offline, on
+desktop and mobile.
 
 [![make.fun competition](https://make.fun/badge/best-maze-game-20261212-1200.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
 [![make.fun rank](https://make.fun/badge/best-maze-game-20261212-1200/grah-tt9178625/lumen-maze-entry/rank.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
@@ -12,74 +14,66 @@ browser and play. Works fully offline, on desktop and mobile.
 
 This game is an entry in the [make.fun best-maze-game bounty](https://make.fun/bounty/best-maze-game-20261212-1200); the source lives at https://github.com/grah-tt9178625/lumen-maze-entry.
 
-![Gameplay with hint path](screenshots/01-gameplay-hint.jpg)
+![Verdant Ruin mid-run: hint path lit, sentries patrolling, map filling in](screenshots/01-cover.jpg)
+
+## The campaign
+
+Four levels, four biomes, rising stakes:
+
+| Level | Biome | What's new |
+|---|---|---|
+| 1 | 🔥 Ember Crypt | Spike traps, torches, teleporter pair |
+| 2 | ❄ Frost Vault | + 1 sentry patrol that chases when close |
+| 3 | 🌿 Verdant Ruin | + 2 sentries, 7 traps, 9 gems |
+| 4 | ✦ Abyssal Void | + 3 sentries, 9 traps, the 43×31 Abyss maze |
+
+Every level: **find the golden key** (placed far from both doors),
+**collect gems** (+150 pts, spread by maximin distance so greedy routes
+cost time), **dodge traps and sentries** (3 hearts; each hit costs
+one), **ride the teleporter pair**, and **escape through the locked
+portal**. Finish all four biomes for the campaign trophy. Medals
+(🥇🥈🥉) grade your moves against par; best times per biome persist.
 
 ## How to play
 
-1. You start in the top-left corner. The exit portal glows in the
-   bottom-right — but it's **locked**.
-2. **Find the golden key** first. It's deliberately placed far from both
-   the entrance and the exit, so grabbing it is a real detour.
-3. **Collect gems** along the way for bonus score. They're scattered on
-   far and dead-end cells, so the greedy route and the fast route are
-   rarely the same.
-4. Reach the exit with the key to escape. Your score rewards speed,
-   few steps (against par), and gems.
-
-### Controls
-
 | Input | Action |
 |---|---|
-| Arrow keys or `W` `A` `S` `D` | Move (moves queue smoothly) |
+| Arrow keys or `W` `A` `S` `D` | Move (input queues smoothly) |
 | Swipe on the maze, or the on-screen D-pad | Move on touch devices |
-| `H` | Hint — reveal the BFS path to the key (or exit) for 6 seconds |
-| `F` | Fog of war on/off |
-| `N` | New maze |
-| `R` | Restart the same maze |
-| `P` or `Space` | Pause / resume (movement and timer freeze) |
-| `M` | Mute / unmute sound |
+| `H` | Hint — glowing BFS path to your objective (6 s) |
+| `F` | Fog of war — lantern light only; the minimap remembers |
+| `N` / `R` | New maze / restart this maze |
+| `P` or `Space` | Pause / resume (timer freezes) |
+| `M` | Mute / unmute synthesized sound |
 
 ## Features
 
-- **Three procedural maze generators**, each with its own character:
-  - *Depth-First Search* — long, winding rivers
-  - *Prim's Algorithm* — many short branches
-  - *Kruskal's Algorithm* — even, web-like
-- **Four difficulties**: Sprout 15×11, Wanderer 23×17, Labyrinth 31×23,
-  Abyss 43×31.
-- **Key + locked exit quest**, collectible gems with a spread-out
-  placement (greedy maximin, so gems don't cluster in one corner).
-- **Braided mazes**: a few extra walls are knocked down after
-  generation, creating loops and real route choices.
-- **Hint system**: breadth-first search draws an animated dashed path
-  to your current objective.
-- **Fog of war mode** with a soft light radius and an objective arrow,
-  for memory-based runs.
-- **Exploration minimap** (top-right of the maze) that fills in as you
-  play: visited cells render bright, adjacent seen cells dim, and
-  unexplored areas stay dark. It shows the walls of explored cells,
-  your position, and the key, exit, and gem markers once their cells
-  have been discovered, plus an explored-percentage readout. It resets
-  on a new maze or restart.
-- **Pause / resume** (`P`, `Space`, or the Pause button) that freezes
-  both movement and the timer, so a run can be interrupted without
-  penalty.
-- **Smooth animated movement** with an input queue, a fading trail,
-  particle bursts, a pulsing player orb and a rotating exit portal.
-- **Timer, step counter, par steps, score, and best times** per
-  difficulty + generator, stored in `localStorage`.
-- **Synthesized sound effects** via WebAudio — no audio files, mutable.
-- **Dark neon art style**, all vector-drawn on canvas (no image assets,
-  so it renders identically everywhere).
-- **Responsive layout** with a touch D-pad on small screens.
+- **Three procedural generators** — Depth-First (winding rivers),
+  Prim's (short branches), Kruskal's (even web) — plus a braid pass
+  that knocks down extra walls for loops and real route choices.
+- **Four difficulties**: Sprout 15×11, Wanderer 23×17, Labyrinth
+  31×23, Abyss 43×31.
+- **Four biome art directions**: glowing walls with hot cores,
+  flickering torches, floor runes, particle bursts, a hero with a
+  light trail, swirling portal, sparkling gems, scanning sentries.
+- **Depth that changes routes**: spike traps, a teleporter pair placed
+  far apart, sentries that wander then chase within 6 cells, hearts,
+  key-gated exit, par-based medals.
+- **Explorer's map** that fills in as you go: visited cells bright,
+  seen cells dim, key/portal/gem markers once discovered, explored %.
+- **Timed and counted**: live timer, moves vs par, score, hearts,
+  gems, objective tracker, run-progress checklist, level records.
+- **Synthesized WebAudio sound** — no audio files. Zero external
+  references; renders identically offline everywhere.
 
-![Fog of war mode](screenshots/02-fog-of-war.jpg)
-![Abyss difficulty, Kruskal's algorithm](screenshots/03-abyss-kruskal.jpg)
+![Ember Crypt by lantern light — fog of war](screenshots/02-fog.jpg)
+![Abyssal Void 43×31 — the full hint path burning across the void](screenshots/03-abyss.jpg)
+![Frost Vault escaped — gold medal, 4/7 gems, 2,587 points](screenshots/04-victory.jpg)
 
 ## Run it
 
 ```bash
-# just open the game file
+# just open the game
 open game/index.html        # macOS
 xdg-open game/index.html    # Linux
 
@@ -93,15 +87,25 @@ using the vendored `vendor/makefun-game.ts` library.
 
 ## Tech
 
-- One file: `game/index.html` — HTML + CSS + vanilla JavaScript,
-  canvas 2D, zero external references.
-- Maze model: per-cell wall bitmask; generators carve walls
-  symmetrically. Verified: 240 generated mazes (4 difficulties ×
-  3 generators × 20) all fully connected with symmetric walls.
-- Pathfinding: BFS for key/gem placement, par calculation, and hints.
-- Screenshot demo modes: open `game/index.html?demo=hint`,
-  `?demo=fog`, or `?demo=expert` to reproduce the shots above
-  (real Chromium renders).
+Source split by job, all under `game/`:
+
+- `index.html` — page structure: HUD, biome/difficulty/generator
+  controls, objective bar, explorer's map, records.
+- `style.css` — the arcane neon layout.
+- `maze-generators.js` — DFS/Prim/Kruskal generators, braid, BFS
+  pathfinding, key/gem/trap/teleporter/sentry placement, self-test.
+- `maze-render.js` — biome palettes, glowing walls and torches, hero,
+  portal, gems, traps, teleporters, sentries, particles, fog, minimap.
+- `maze-game.js` — movement queue, sentry AI, hearts/scoring, the
+  4-level campaign, medals and records, HUD wiring, main loop.
+- `maze-audio.js` — synthesized sound effects.
+- `demo-scenes.js` — reproducible screenshot scenes
+  (`?demo=cover|fog|abyss|victory`): real BFS walks through the game,
+  rendered in a browser, never composited.
+
+Verified: 240 generated mazes (4 difficulties × 3 generators × 20)
+all fully connected with symmetric walls; JS syntax clean; zero
+external references.
 
 ## License
 

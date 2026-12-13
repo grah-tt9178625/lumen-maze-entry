@@ -1,10 +1,13 @@
-// Lumen Maze — build entry point.
+// LUMEN MAZE — build entry point.
 //
-// Lumen Maze is a single-file offline browser game: guide the glowing orb
-// through a procedurally generated labyrinth, find the golden key, gather
-// gems for bonus score, and escape through the exit portal. It offers
-// three maze generators (depth-first search, Prim's, Kruskal's), four
-// difficulties, BFS hints, fog of war, pause, and synthesized sound.
+// LUMEN MAZE is a 4-level roguelike maze campaign in static files:
+// guide the Lumen Warden through four biomes (Ember Crypt, Frost
+// Vault, Verdant Ruin, Abyssal Void), find the golden key, gather
+// gems, dodge spike traps and sentry patrols, ride teleporters, and
+// escape through the locked portal. Three maze generators
+// (depth-first search, Prim's, Kruskal's), four difficulties, BFS
+// hints, fog of war, an explorer minimap, medals and records,
+// synthesized sound — all offline, zero external references.
 //
 // Running `node main.ts` copies game/ and screenshots/ beside this file
 // into the output directory (MAKEFUN_OUTPUT_DIR, default /output) and
