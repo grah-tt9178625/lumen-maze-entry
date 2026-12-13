@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LUMEN MAZE — 4 Biomes, 3 Generators, One Golden Key</title>
+<title>LUMEN MAZE — 4 Biomes, 4 Levels, Traps, Sentries, Medals &amp; One Golden Key</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,7 +13,7 @@
       <div class="logo">✦</div>
       <div>
         <h1>LUMEN MAZE</h1>
-        <p>4 Biomes · 3 Generators · Traps, Sentries &amp; One Golden Key</p>
+        <p>4 Biomes · 4 Levels · Traps, Sentries, Medals &amp; One Golden Key</p>
       </div>
     </div>
     <div class="hud">
@@ -93,10 +93,11 @@
         <span id="biome-badge">EMBER CRYPT</span>
       </div>
       <div id="canvas-wrap">
-        <canvas id="maze" width="920" height="680"></canvas>
+        <canvas id="maze" width="960" height="700"></canvas>
         <div id="overlay" class="hidden">
           <div id="overlay-card">
             <div id="overlay-medal">🏆</div>
+            <div id="overlay-stars"></div>
             <h2 id="overlay-title">Level Complete!</h2>
             <p id="overlay-sub">You escaped the Ember Crypt.</p>
             <div id="overlay-stats"></div>
@@ -154,7 +155,7 @@
   </main>
 
   <footer id="footer">
-    <span>LUMEN MAZE — an original offline maze game · 3 generators · 4 biomes · 4 difficulties · traps, teleporters &amp; sentries</span>
+    <span>LUMEN MAZE — an original offline maze game · 3 generators · 4 biomes · 4 levels · traps, teleporters, sentries &amp; medals</span>
     <span id="footer-status">Find the key. Mind the spikes. Escape.</span>
   </footer>
 </div>

@@ -186,7 +186,10 @@ function moveSentries(now) {
       }
       path = bfsPath(game.level.walls, game.level.w, game.level.h, s.x, s.y, s.target[0], s.target[1]);
     }
-    if (path && path.length > 1) { s.x = path[1][0]; s.y = path[1][1]; }
+    if (path && path.length > 1) {
+      s.fx = path[1][0] - s.x; s.fy = path[1][1] - s.y;
+      s.x = path[1][0]; s.y = path[1][1];
+    }
     if (s.x === game.hero.x && s.y === game.hero.y && now >= game.invulnerableUntil && !game.finished) {
       loseHeart('⚔ A sentry caught you! −1 ♥');
     }
@@ -201,6 +204,15 @@ function medalFor(elapsedMs, moves, par) {
   if (ratio <= 1.9) return '🥈';
   if (ratio <= 2.7) return '🥉';
   return '✦';
+}
+
+/* Star rating: one for escaping, one for an efficient route,
+   one for a greedy gem haul. */
+function starsFor(moves, par, gemsGot, gemsTotal) {
+  var stars = 1;
+  if (par > 0 && moves <= par * 1.6) stars++;
+  if (gemsTotal > 0 && gemsGot >= Math.ceil(gemsTotal * 0.6)) stars++;
+  return stars;
 }
 
 function finishLevel(won) {
@@ -218,15 +230,23 @@ function finishLevel(won) {
   } else MazeAudio.lose();
   var last = game.levelIndex === 3;
   $('overlay-medal').textContent = won ? medal : '💀';
+  var stars = won ? starsFor(game.moves, game.level.par, game.gemsGot, game.level.gems.length) : 0;
+  $('overlay-stars').innerHTML = won
+    ? '<span class="star on">★</span>'.repeat(stars) + '<span class="star">★</span>'.repeat(3 - stars)
+    : '';
   $('overlay-title').textContent = won ? (last ? '🏆 Campaign Complete!' : 'Level Complete!') : 'The Labyrinth Claims You';
   $('overlay-sub').textContent = won
     ? (last ? 'You escaped all 4 biomes. The Lumen Maze is yours.' : 'You escaped the ' + game.palette.name.toLowerCase() + '. Next biome awaits.')
     : 'Your hearts ran out in the ' + game.palette.name.toLowerCase() + '. The maze resets — try a greedier gem route or a safer one.';
+  var effPct = game.level.par > 0 ? Math.min(100, Math.round(game.level.par / Math.max(1, game.moves) * 100)) : 0;
+  var gemPct = game.level.gems.length > 0 ? Math.round(game.gemsGot / game.level.gems.length * 100) : 0;
   $('overlay-stats').innerHTML =
     '<div>Time<b>' + fmtTime(elapsed) + '</b></div>' +
     '<div>Moves / Par<b>' + game.moves + ' / ' + game.level.par + '</b></div>' +
     '<div>Gems<b>' + game.gemsGot + ' / ' + game.level.gems.length + '</b></div>' +
-    '<div>Score<b>' + game.score.toLocaleString() + '</b></div>';
+    '<div>Score<b>' + game.score.toLocaleString() + '</b></div>' +
+    '<div class="wide">Route efficiency<span class="stat-bar"><span style="width:' + effPct + '%"></span></span></div>' +
+    '<div class="wide">Gem haul<span class="stat-bar gems"><span style="width:' + gemPct + '%"></span></span></div>';
   $('btn-next').textContent = won && !last ? 'Next Level →' : 'Play Again ↻';
   $('overlay').classList.remove('hidden');
   updateHud();

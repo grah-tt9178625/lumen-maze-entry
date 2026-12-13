@@ -1,4 +1,4 @@
-# LUMEN MAZE — 4 Biomes, 3 Generators, One Golden Key
+# LUMEN MAZE — 4 Biomes, 4 Levels, Traps, Sentries, Medals & One Golden Key
 
 **Find the golden key, grab the gems, dodge the sentries — and escape
 all four biomes.**
@@ -14,7 +14,7 @@ desktop and mobile.
 
 This game is an entry in the [make.fun best-maze-game bounty](https://make.fun/bounty/best-maze-game-20261212-1200); the source lives at https://github.com/grah-tt9178625/lumen-maze-entry.
 
-![Verdant Ruin mid-run: hint path lit, sentries patrolling, map filling in](screenshots/01-cover.jpg)
+![Verdant Ruin escape run: key held, sentry closing in, chevron hint path to the beaming EXIT portal, map 54% explored](screenshots/01-hero.jpg)
 
 ## The campaign
 
@@ -53,12 +53,17 @@ portal**. Finish all four biomes for the campaign trophy. Medals
   that knocks down extra walls for loops and real route choices.
 - **Four difficulties**: Sprout 15×11, Wanderer 23×17, Labyrinth
   31×23, Abyss 43×31.
-- **Four biome art directions**: glowing walls with hot cores,
-  flickering torches, floor runes, particle bursts, a hero with a
-  light trail, swirling portal, sparkling gems, scanning sentries.
+- **Four biome art directions**: dimensional glowing walls with
+  corner orbs and drop shadows, flickering torches, floor runes,
+  ambient motes (rising embers, drifting snow, blinking fireflies,
+  twinkling void stars), a hooded Lumen Warden with lantern glow, a
+  golden key under a light beam, a swirling EXIT portal with rune
+  ring, faceted gems, warning-striped spike traps, linked teleporter
+  rings, and sentries with red vision cones.
 - **Depth that changes routes**: spike traps, a teleporter pair placed
-  far apart, sentries that wander then chase within 6 cells, hearts,
-  key-gated exit, par-based medals.
+  far apart, sentries that wander then chase within 6 cells (vision
+  cone + alert mark), hearts, key-gated exit, par-based medals and
+  3-star ratings (escape / efficient route / gem haul).
 - **Explorer's map** that fills in as you go: visited cells bright,
   seen cells dim, key/portal/gem markers once discovered, explored %.
 - **Timed and counted**: live timer, moves vs par, score, hearts,
@@ -66,9 +71,9 @@ portal**. Finish all four biomes for the campaign trophy. Medals
 - **Synthesized WebAudio sound** — no audio files. Zero external
   references; renders identically offline everywhere.
 
-![Ember Crypt by lantern light — fog of war](screenshots/02-fog.jpg)
-![Abyssal Void 43×31 — the full hint path burning across the void](screenshots/03-abyss.jpg)
-![Frost Vault escaped — gold medal, 4/7 gems, 2,587 points](screenshots/04-victory.jpg)
+![Frost Vault key hunt: the golden key beams ahead, sentry on patrol, teleporter beam crossing the maze](screenshots/02-frost.jpg)
+![Abyssal Void 43×31 — the chevron hint path burning across the void](screenshots/03-abyss.jpg)
+![Frost Vault escaped — gold medal, 3 stars, 5/7 gems, 3,108 points](screenshots/04-victory.jpg)
 
 ## Run it
 
@@ -94,13 +99,16 @@ Source split by job, all under `game/`:
 - `style.css` — the arcane neon layout.
 - `maze-generators.js` — DFS/Prim/Kruskal generators, braid, BFS
   pathfinding, key/gem/trap/teleporter/sentry placement, self-test.
-- `maze-render.js` — biome palettes, glowing walls and torches, hero,
-  portal, gems, traps, teleporters, sentries, particles, fog, minimap.
+- `maze-render.js` — biome palettes, dimensional walls with corner
+  orbs, hooded hero, beaming key and EXIT portal, gems, traps,
+  teleporters, sentries with vision cones, ambient motes, particles,
+  fog, chevron hint path, minimap.
 - `maze-game.js` — movement queue, sentry AI, hearts/scoring, the
-  4-level campaign, medals and records, HUD wiring, main loop.
+  4-level campaign, medals, 3-star ratings and records, HUD wiring,
+  main loop.
 - `maze-audio.js` — synthesized sound effects.
 - `demo-scenes.js` — reproducible screenshot scenes
-  (`?demo=cover|fog|abyss|victory`): real BFS walks through the game,
+  (`?demo=hero|frost|abyss|victory`): real BFS walks through the game,
   rendered in a browser, never composited.
 
 Verified: 240 generated mazes (4 difficulties × 3 generators × 20)
