@@ -1,21 +1,27 @@
-/* LUMEN MAZE — demo-scenes.js (v3.2 sprint)
+/* LUMEN MAZE — demo-scenes.js (v3.3 final sprint)
    Reproducible screenshot scenes via URL parameters
    (?demo=hero|frost|abyss|victory). Each scene starts a real level,
-   walks the hero along true BFS routes so the minimap, trail, gems,
-   hearts and HUD all reflect genuine play, stages the sentry patrol
-   where a chase would put it, floats the score popups a pickup would
-   leave behind, then freezes the frame for the camera. Lantern fog is
-   ON in every scene; the hero scene is staged mid-Flare — wide lit
-   radius, pulse rings, and a sentry frozen solid with its ❄ mark.
-   Screenshots are real renders of this code. */
+   walks the hero along true BFS routes so the minimap, golden dash
+   trail, gems, hearts and HUD all reflect genuine play, stages the
+   sentry patrol where a chase would put it, floats the score popups a
+   pickup would leave behind, then freezes the frame for the camera.
+   Lantern fog is ON in every scene; the hero scene is staged at the
+   climax instant mid-Flare — hero dashing toward the beaming EXIT
+   PORTAL with its gold-purple vortex and floating label, a sentry
+   frozen solid beside it, +300/+150 popups in the air over the dash
+   trail, the chevron path lit through the dark, KEY HELD, map ~54%,
+   gems 9/9, hearts 2/3, Flare charges showing. Real renders only. */
 'use strict';
 
 /* Walk the hero along a BFS path, collecting gems and marking exploration,
-   exactly as keyboard play would. Returns steps taken. */
+   exactly as keyboard play would. The hero faces each step it takes, so
+   the frozen frame shows it mid-dash toward its goal. Returns steps. */
 function walkAlong(path, fraction) {
   if (!path) return 0;
   var steps = Math.floor((path.length - 1) * fraction);
   for (var i = 1; i <= steps; i++) {
+    var dx = path[i][0] - path[i - 1][0], dy = path[i][1] - path[i - 1][1];
+    for (var d = 0; d < 4; d++) if (DIRS[d].dx === dx && DIRS[d].dy === dy) game.hero.dir = d;
     game.hero.x = path[i][0]; game.hero.y = path[i][1];
     game.hero.px = path[i][0]; game.hero.py = path[i][1];
     game.moves++;
@@ -33,6 +39,15 @@ function walkAlong(path, fraction) {
 
 function pathTo(tx, ty) {
   return bfsPath(game.level.walls, game.level.w, game.level.h, game.hero.x, game.hero.y, tx, ty);
+}
+
+/* Turn the hero to face its next step toward a target — the frozen
+   frame catches it lunging toward the EXIT PORTAL, not idling. */
+function faceToward(tx, ty) {
+  var p = pathTo(tx, ty);
+  if (!p || p.length < 2) return;
+  var dx = p[1][0] - p[0][0], dy = p[1][1] - p[0][1];
+  for (var d = 0; d < 4; d++) if (DIRS[d].dx === dx && DIRS[d].dy === dy) game.hero.dir = d;
 }
 
 /* Detour to the nearest uncollected gems, as a greedy player would.
@@ -93,8 +108,9 @@ function stageSentryNear(dist) {
 }
 
 /* Stage a burning Flare exactly as activateFlare leaves it — one charge
-   spent, wide reveal marked on the map, every sentry frozen — but held
-   open for the camera instead of expiring after 2 s. */
+   spent (the HUD still shows the remaining charges), wide reveal marked
+   on the map, every sentry frozen — but held open for the camera
+   instead of expiring after 2 s. */
 function stageFlare() {
   var now = performance.now();
   game.flareCharges = FLARE_CHARGES_PER_RUN - 1;
@@ -134,11 +150,14 @@ function freezeScene(elapsedMs) {
   renderMinimap($('minimap').getContext('2d'), game);
 }
 
-/* HERO scene: Verdant Ruin escape run in lantern fog, caught mid-Flare —
-   golden key held, portal open and beaming under its guardian statue,
-   chevron hint path lit through the dark, a sentry frozen solid beside
-   the hero with its ❄ mark, score popups floating from the last
-   pickups, all 9 gems banked, one heart lost, map 54% explored. */
+/* HERO scene: the climax instant in Verdant Ruin lantern fog — the
+   hero mid-dash with its golden trail streaming behind, lunging along
+   the chevron hint path toward the beaming EXIT PORTAL (gold-purple
+   vortex, floating label, guardian in its red alert ring), a sentry
+   frozen solid beside it mid-Flare with its ❄ mark, +300 and +150
+   popups floating over the dash trail where the pickups happened,
+   KEY HELD, all 9 gems banked, one heart lost, map ~54% explored,
+   Flare charges visible. */
 function demoHero() {
   game.seed = 777001; game.difficulty = 1; game.generator = 'dfs';
   $('difficulty').value = '1'; $('generator').value = 'dfs';
@@ -150,6 +169,7 @@ function demoHero() {
   game.hasKey = true; game.score += 300;
   gemDetours(3);
   walkAlong(pathTo(game.level.exit[0], game.level.exit[1]), 0.30);
+  faceToward(game.level.exit[0], game.level.exit[1]);
   game.hearts = 2;
   game.score += 180;
   stageSentryNear(2);
@@ -159,9 +179,10 @@ function demoHero() {
   stageFlare();
   spawnParticles(game, game.hero.x, game.hero.y, '#ffd75e', 26);
   spawnParticles(game, game.hero.x, game.hero.y, '#a8ffb0', 14);
-  game.popups.push({ x: game.hero.x, y: game.hero.y, text: '+300', color: '#ffd75e', life: 0.92 });
-  var back = game.trail[Math.max(0, game.trail.length - 5)] || [game.hero.x, game.hero.y];
-  game.popups.push({ x: back[0], y: back[1], text: '+150', color: '#4fe3ff', life: 0.62 });
+  var back3 = game.trail[Math.max(0, game.trail.length - 3)] || [game.hero.x, game.hero.y];
+  var back7 = game.trail[Math.max(0, game.trail.length - 7)] || back3;
+  game.popups.push({ x: back3[0], y: back3[1], text: '+300', color: '#ffd75e', life: 0.72 });
+  game.popups.push({ x: back7[0], y: back7[1], text: '+150', color: '#4fe3ff', life: 0.55 });
   freezeScene(107200);
 }
 
@@ -176,6 +197,7 @@ function demoFrost() {
   seedRecords({ ember: { ms: 58200, medal: '🥇' } });
   gemDetours(5);
   walkAlong(pathTo(game.level.key[0], game.level.key[1]), 0.70);
+  faceToward(game.level.key[0], game.level.key[1]);
   game.score += 240;
   stageSentryNear(4);
   revealCell(game.level.key);
@@ -198,6 +220,7 @@ function demoAbyss() {
   walkAlong(path, 0.30);
   gemDetours(4);
   walkAlong(pathTo(game.level.key[0], game.level.key[1]), 0.30);
+  faceToward(game.level.key[0], game.level.key[1]);
   stageSentryNear(5);
   revealCell(game.level.key);
   showHint();

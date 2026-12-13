@@ -1,14 +1,18 @@
-/* LUMEN MAZE — maze-render.js (v3.2 sprint)
+/* LUMEN MAZE — maze-render.js (v3.3 final sprint)
    Canvas rendering: four biome art directions with dimensional walls
    (desaturated and darkened so the quest objects pop), torch-lit
-   junctions, a hooded Lumen Warden hero with lantern glow and sparkle
-   trail, a vector golden key under a light beam, a swirling EXIT portal
-   with rune ring guarded by a stone guardian statue, faceted gems,
+   junctions, a hooded Lumen Warden hero with lantern glow and a golden
+   dash trail, a vector golden key under a light beam, the EXIT PORTAL
+   anchor — bright gold-purple vortex rings, a floating EXIT PORTAL
+   label and a red alert ring around its guardian statue, so the way
+   out is the first thing seen even in a thumbnail — faceted gems,
    warning-striped spike traps, linked teleporter rings, sentries with
    vision cones (frozen solid, ❄-marked, while a Flare burns), ambient
    biome motes, particles, floating score popups, progressive lantern
    fog of war with beacons that shine through the dark, an animated
-   chevron hint path, Flare pulse rings, and the explorer minimap. */
+   chevron hint path, Flare pulse rings, and the high-contrast explorer
+   minimap: warm gold explored paths on deep purple-black void, a big
+   glowing green hero dot and a blinking gold star at the exit. */
 'use strict';
 
 /* The four biome palettes. Walls and floors are deliberately muted and
@@ -205,38 +209,91 @@ function drawKey(ctx, game, cell, now) {
   ctx.shadowBlur = 0;
 }
 
-/* The exit portal: a tall light beam, swirling vortex rings, an orbiting
-   rune ring and a bold EXIT label — the marked way out. Full glow. */
+/* ---------- EXIT PORTAL anchor: vortex rings + floating label ---------- */
+
+/* Bright gold-purple vortex rings, alternating gold and violet arcs
+   spinning at different speeds around a white-hot core. Locked, the
+   same rings run cooler silver-violet so the goal still reads. */
+function drawVortexRings(ctx, cell, cx, cy, now, open) {
+  var ringColors = open
+    ? ['#ffd75e', '#c07bff', '#ffe98a', '#7c5cff', '#fff3c4']
+    : ['#8f9bd8', '#6a5cff', '#aab4e8', '#4a3a9e', '#c9cff5'];
+  for (var i = 5; i >= 1; i--) {
+    ctx.strokeStyle = ringColors[i - 1];
+    ctx.globalAlpha = open ? 0.95 : 0.72;
+    ctx.lineWidth = Math.max(2.2, cell * 0.085);
+    ctx.shadowColor = i % 2 === 0 ? 'rgba(192,123,255,0.95)' : 'rgba(255,190,60,0.95)';
+    ctx.shadowBlur = cell * 0.30;
+    var r = cell * 0.115 * i * (1 + 0.06 * Math.sin(now / 280 + i * 1.3));
+    var start = now / (520 - i * 70) * (i % 2 === 0 ? -1 : 1);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, start, start + Math.PI * 1.62);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
+}
+
+/* The floating EXIT PORTAL label: a dark violet pill with a gold rim
+   hovering above the portal, bobbing gently, clamped inside the maze
+   so it never clips at the corner where the exit lives. */
+function drawExitPortalLabel(ctx, game, cell, cx, cy, now, open) {
+  var label = 'EXIT PORTAL';
+  var fontPx = Math.max(11, Math.round(cell * 0.34));
+  ctx.font = 'bold ' + fontPx + 'px sans-serif';
+  var textW = ctx.measureText(label).width;
+  var padX = cell * 0.22, pillW = textW + padX * 2, pillH = fontPx * 1.55;
+  var maxX = game.level.w * cell;
+  var lx = Math.max(pillW / 2 + 4, Math.min(maxX - pillW / 2 - 4, cx - cell * 0.18));
+  var ly = cy - cell * 1.02 + Math.sin(now / 420) * cell * 0.045;
+  ctx.save();
+  ctx.shadowColor = open ? 'rgba(255,190,60,0.85)' : 'rgba(124,92,255,0.7)';
+  ctx.shadowBlur = cell * 0.35;
+  ctx.fillStyle = 'rgba(18,8,38,0.94)';
+  ctx.strokeStyle = open ? '#ffd75e' : '#9a8cff';
+  ctx.lineWidth = Math.max(1.8, cell * 0.055);
+  ctx.beginPath();
+  ctx.roundRect(lx - pillW / 2, ly - pillH / 2, pillW, pillH, pillH / 2);
+  ctx.fill(); ctx.stroke();
+  ctx.shadowBlur = 0;
+  /* a small pointer triangle from the pill down toward the vortex */
+  ctx.fillStyle = open ? '#ffd75e' : '#9a8cff';
+  ctx.beginPath();
+  ctx.moveTo(cx - cell * 0.09, ly + pillH / 2 - 1);
+  ctx.lineTo(cx + cell * 0.09, ly + pillH / 2 - 1);
+  ctx.lineTo(cx, cy - cell * 0.58);
+  ctx.closePath(); ctx.fill();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = open ? '#ffe98a' : '#d9dcff';
+  ctx.fillText(label, lx, ly + 1);
+  ctx.restore();
+}
+
+/* The exit portal: a tall gold-purple light beam, swirling vortex
+   rings, an orbiting rune ring, the floating EXIT PORTAL label and a
+   bold EXIT caption — the marked way out. Full glow, always. */
 function drawPortal(ctx, game, cell, now) {
   var e = game.level.exit, cx = e[0] * cell + cell / 2, cy = e[1] * cell + cell / 2;
   var open = game.hasKey, pal = game.palette;
-  var beamCol = open ? pal.glow : 'rgba(150,160,220,';
   var beam = ctx.createLinearGradient(cx, cy - cell * 1.9, cx, cy);
-  beam.addColorStop(0, beamCol + '0)');
-  beam.addColorStop(1, beamCol + (open ? '0.42)' : '0.20)'));
+  beam.addColorStop(0, 'rgba(192,123,255,0)');
+  beam.addColorStop(0.55, 'rgba(192,123,255,0.20)');
+  beam.addColorStop(1, open ? 'rgba(255,215,94,0.48)' : 'rgba(150,160,220,0.24)');
   ctx.fillStyle = beam;
   ctx.beginPath();
   ctx.moveTo(cx - cell * 0.16, cy); ctx.lineTo(cx + cell * 0.16, cy);
   ctx.lineTo(cx + cell * 0.52, cy - cell * 1.9); ctx.lineTo(cx - cell * 0.52, cy - cell * 1.9);
   ctx.closePath(); ctx.fill();
-  var halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, cell * 0.85);
-  halo.addColorStop(0, open ? pal.glow + '0.55)' : 'rgba(150,160,220,0.30)');
+  var halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, cell * 0.95);
+  halo.addColorStop(0, open ? 'rgba(255,215,94,0.55)' : 'rgba(150,160,220,0.32)');
+  halo.addColorStop(0.55, 'rgba(192,123,255,0.28)');
   halo.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = halo;
-  ctx.beginPath(); ctx.arc(cx, cy, cell * 0.85, 0, Math.PI * 2); ctx.fill();
-  for (var i = 4; i >= 1; i--) {
-    ctx.strokeStyle = open ? pal.glow + (0.30 + 0.17 * i) + ')' : 'rgba(150,160,220,' + (0.22 + 0.13 * i) + ')';
-    ctx.lineWidth = Math.max(1.8, cell * 0.075);
-    ctx.shadowColor = open ? pal.glow + '0.8)' : 'rgba(150,160,220,0.5)';
-    ctx.shadowBlur = cell * 0.18;
-    ctx.beginPath();
-    ctx.arc(cx, cy, cell * 0.12 * i * (1 + 0.05 * Math.sin(now / 300 + i)), now / (400 - i * 55), now / (400 - i * 55) + Math.PI * 1.55);
-    ctx.stroke();
-  }
-  ctx.shadowBlur = 0;
+  ctx.beginPath(); ctx.arc(cx, cy, cell * 0.95, 0, Math.PI * 2); ctx.fill();
+  drawVortexRings(ctx, cell, cx, cy, now, open);
   var grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, cell * 0.40);
   grad.addColorStop(0, open ? 'rgba(255,255,255,0.98)' : 'rgba(190,198,235,0.6)');
-  grad.addColorStop(0.55, open ? pal.glow + '0.6)' : 'rgba(120,130,185,0.32)');
+  grad.addColorStop(0.55, open ? 'rgba(255,215,94,0.65)' : 'rgba(120,130,185,0.32)');
   grad.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = grad;
   ctx.beginPath(); ctx.arc(cx, cy, cell * 0.40, 0, Math.PI * 2); ctx.fill();
@@ -246,27 +303,51 @@ function drawPortal(ctx, game, cell, now) {
   ctx.fillText(open ? '✦' : '🔒', cx, cy + 1);
   for (var rIdx = 0; rIdx < 6; rIdx++) {
     var ang = now / 900 + rIdx * Math.PI / 3;
-    var rx = cx + Math.cos(ang) * cell * 0.58, ry = cy + Math.sin(ang) * cell * 0.58;
+    var rx = cx + Math.cos(ang) * cell * 0.62, ry = cy + Math.sin(ang) * cell * 0.62;
     ctx.fillStyle = open ? pal.accent : '#9aa3d8';
     ctx.font = Math.round(cell * 0.20) + 'px serif';
     ctx.fillText('✧', rx, ry);
   }
-  ctx.font = 'bold ' + Math.round(cell * 0.32) + 'px sans-serif';
+  drawExitPortalLabel(ctx, game, cell, cx, cy, now, open);
+  ctx.font = 'bold ' + Math.round(cell * 0.30) + 'px sans-serif';
   ctx.fillStyle = open ? '#ffffff' : '#c9cff5';
   ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 4;
   ctx.fillText('EXIT', cx, cy + cell * 0.66);
   ctx.shadowBlur = 0;
 }
 
+/* Red alert ring around the guardian statue: a pulsing danger ellipse
+   plus an expanding echo ring, so the guarded exit reads as watched
+   and hazardous at a glance. */
+function drawGuardianAlertRing(ctx, cell, gx, gy, now) {
+  var pulse = 0.5 + 0.5 * Math.sin(now / 260);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,52,52,' + (0.72 + 0.28 * pulse).toFixed(3) + ')';
+  ctx.lineWidth = Math.max(2, cell * 0.07);
+  ctx.shadowColor = 'rgba(255,40,40,0.9)'; ctx.shadowBlur = cell * 0.30;
+  ctx.beginPath();
+  ctx.ellipse(gx, gy - cell * 0.10, cell * 0.56, cell * 0.62, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  var echo = ((now % 1400) / 1400);
+  ctx.strokeStyle = 'rgba(255,80,80,' + (0.5 * (1 - echo)).toFixed(3) + ')';
+  ctx.lineWidth = Math.max(1.4, cell * 0.045);
+  ctx.beginPath();
+  ctx.ellipse(gx, gy - cell * 0.10, cell * (0.56 + echo * 0.30), cell * (0.62 + echo * 0.34), 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
 /* The portal guardian: a stone sentinel statue stationed beside the
    EXIT — horned helm, glowing eyes that track the hero, a greatsword
-   planted in a rune pedestal. Pure set dressing: it never moves and
-   never blocks the way, but the way out always looks watched. */
+   planted in a rune pedestal, ringed by the red alert ring. Pure set
+   dressing: it never moves and never blocks the way, but the way out
+   always looks watched. */
 function drawGuardian(ctx, game, cell, now) {
   var e = game.level.exit, pal = game.palette;
   var gx = e[0] * cell - cell * 0.10, gy = e[1] * cell + cell * 0.34;
   var open = game.hasKey;
   var breathe = Math.sin(now / 800) * cell * 0.012;
+  drawGuardianAlertRing(ctx, cell, gx, gy, now);
   /* pedestal */
   ctx.fillStyle = 'rgba(20,22,48,0.9)';
   ctx.strokeStyle = pal.glow + '0.55)'; ctx.lineWidth = Math.max(1.2, cell * 0.045);
@@ -485,14 +566,41 @@ function drawSentries(ctx, game, cell, now) {
 }
 
 /* The hero: a hooded Lumen Warden — golden orb, hood arc, bright eyes,
-   lantern halo, double pulse ring and a sparkle light trail. */
+   lantern halo, double pulse ring and a golden dash trail: tapering
+   streaks of light streaming behind the sprint, brightest at the
+   hero's heels, so a still frame shows motion toward the portal. */
 function drawHero(ctx, game, cell, now) {
   var hx = game.hero.px * cell + cell / 2, hy = game.hero.py * cell + cell / 2;
+  /* golden dash trail: streak segments joining the last cells walked */
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (var ti = 1; ti < game.trail.length; ti++) {
+    var a = game.trail[ti - 1], b = game.trail[ti];
+    var t = ti / game.trail.length;
+    ctx.strokeStyle = 'rgba(255,190,60,' + (0.10 + 0.55 * t).toFixed(3) + ')';
+    ctx.lineWidth = Math.max(2, cell * 0.30 * t);
+    ctx.shadowColor = 'rgba(255,190,60,0.8)'; ctx.shadowBlur = cell * 0.22 * t;
+    ctx.beginPath();
+    ctx.moveTo(a[0] * cell + cell / 2, a[1] * cell + cell / 2);
+    ctx.lineTo(b[0] * cell + cell / 2, b[1] * cell + cell / 2);
+    ctx.stroke();
+  }
+  if (game.trail.length) {
+    var last = game.trail[game.trail.length - 1];
+    ctx.strokeStyle = 'rgba(255,233,160,0.9)';
+    ctx.lineWidth = Math.max(2.4, cell * 0.16);
+    ctx.beginPath();
+    ctx.moveTo(last[0] * cell + cell / 2, last[1] * cell + cell / 2);
+    ctx.lineTo(hx, hy);
+    ctx.stroke();
+  }
+  ctx.shadowBlur = 0;
   game.trail.forEach(function (p, i) {
-    var a = (i + 1) / game.trail.length * 0.4;
-    ctx.fillStyle = game.palette.glow + a + ')';
-    ctx.beginPath(); ctx.arc(p[0] * cell + cell / 2, p[1] * cell + cell / 2, cell * 0.24 * (i + 1) / game.trail.length, 0, Math.PI * 2); ctx.fill();
+    var alpha = (i + 1) / game.trail.length * 0.35;
+    ctx.fillStyle = 'rgba(255,215,94,' + alpha.toFixed(3) + ')';
+    ctx.beginPath(); ctx.arc(p[0] * cell + cell / 2, p[1] * cell + cell / 2, cell * 0.20 * (i + 1) / game.trail.length, 0, Math.PI * 2); ctx.fill();
   });
+  ctx.restore();
   var lantern = ctx.createRadialGradient(hx, hy, 0, hx, hy, cell * 1.7);
   lantern.addColorStop(0, 'rgba(255,215,94,0.34)');
   lantern.addColorStop(1, 'rgba(255,215,94,0)');
@@ -591,13 +699,13 @@ function drawPopups(ctx, game, cell) {
     var px = p.x * cell + cell / 2, py = p.y * cell + cell * 0.18 - rise;
     ctx.save();
     ctx.globalAlpha = Math.min(1, p.life * 1.6);
-    ctx.font = 'bold ' + Math.round(cell * 0.38) + 'px sans-serif';
+    ctx.font = 'bold ' + Math.round(cell * 0.44) + 'px sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.lineWidth = Math.max(2, cell * 0.07);
-    ctx.strokeStyle = 'rgba(5,5,20,0.85)';
+    ctx.lineWidth = Math.max(2.4, cell * 0.08);
+    ctx.strokeStyle = 'rgba(5,5,20,0.88)';
     ctx.strokeText(p.text, px, py);
     ctx.fillStyle = p.color;
-    ctx.shadowColor = p.color; ctx.shadowBlur = cell * 0.22;
+    ctx.shadowColor = p.color; ctx.shadowBlur = cell * 0.26;
     ctx.fillText(p.text, px, py);
     ctx.restore();
   });
@@ -645,8 +753,10 @@ function drawFog(ctx, game, cell, W, H, now) {
 }
 
 /* Beacons that shine through the fog: the golden key's beam, the EXIT
-   portal's light, and faint sparkles over gems and teleporters the hero
-   has already glimpsed. The maze stays hidden; the goals still call. */
+   PORTAL anchor in full — gold-purple vortex rings, floating label,
+   the guardian's red alert ring and burning eyes — and faint sparkles
+   over gems and teleporters the hero has already glimpsed. The maze
+   stays hidden; the goals still call. */
 function drawBeacons(ctx, game, cell, now) {
   if (!game.fog) return;
   var w = game.level.w, pal = game.palette;
@@ -681,34 +791,36 @@ function drawBeacons(ctx, game, cell, now) {
   var e = game.level.exit, ex = e[0] * cell + cell / 2, ey = e[1] * cell + cell / 2;
   var open = game.hasKey;
   var pBeam = ctx.createLinearGradient(ex, ey - cell * 2.0, ex, ey);
-  pBeam.addColorStop(0, 'rgba(0,0,0,0)');
-  pBeam.addColorStop(1, open ? pal.glow + '0.40)' : 'rgba(150,160,220,0.20)');
+  pBeam.addColorStop(0, 'rgba(192,123,255,0)');
+  pBeam.addColorStop(0.55, 'rgba(192,123,255,0.22)');
+  pBeam.addColorStop(1, open ? 'rgba(255,215,94,0.48)' : 'rgba(150,160,220,0.24)');
   ctx.fillStyle = pBeam;
   ctx.beginPath();
   ctx.moveTo(ex - cell * 0.16, ey); ctx.lineTo(ex + cell * 0.16, ey);
   ctx.lineTo(ex + cell * 0.54, ey - cell * 2.0); ctx.lineTo(ex - cell * 0.54, ey - cell * 2.0);
   ctx.closePath(); ctx.fill();
-  var pg = ctx.createRadialGradient(ex, ey, 0, ex, ey, cell * 1.05);
-  pg.addColorStop(0, open ? pal.glow + '0.55)' : 'rgba(150,160,220,0.30)');
+  var pg = ctx.createRadialGradient(ex, ey, 0, ex, ey, cell * 1.15);
+  pg.addColorStop(0, open ? 'rgba(255,215,94,0.60)' : 'rgba(150,160,220,0.34)');
+  pg.addColorStop(0.55, 'rgba(192,123,255,0.30)');
   pg.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = pg;
-  ctx.beginPath(); ctx.arc(ex, ey, cell * 1.05, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(ex, ey, cell * 1.15, 0, Math.PI * 2); ctx.fill();
+  drawVortexRings(ctx, cell, ex, ey, now, open);
   var pc = ctx.createRadialGradient(ex, ey, 0, ex, ey, cell * 0.36);
   pc.addColorStop(0, open ? 'rgba(255,255,255,0.98)' : 'rgba(200,208,245,0.75)');
-  pc.addColorStop(0.6, open ? pal.glow + '0.55)' : 'rgba(140,150,210,0.30)');
+  pc.addColorStop(0.6, open ? 'rgba(255,215,94,0.60)' : 'rgba(140,150,210,0.30)');
   pc.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = pc;
   ctx.beginPath(); ctx.arc(ex, ey, cell * 0.36, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = open ? pal.glow + '0.85)' : 'rgba(150,160,220,0.55)';
-  ctx.lineWidth = Math.max(1.6, cell * 0.06);
-  ctx.beginPath(); ctx.arc(ex, ey, cell * 0.44, now / 500, now / 500 + Math.PI * 1.5); ctx.stroke();
-  /* the guardian's eyes burn through the fog beside the portal */
+  /* the guardian's red alert ring and eyes burn through the fog */
   var ggx = e[0] * cell - cell * 0.10, ggy = e[1] * cell + cell * 0.34;
+  drawGuardianAlertRing(ctx, cell, ggx, ggy, now);
   ctx.fillStyle = open ? '#ffd75e' : '#ff6b6b';
   ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = cell * 0.22;
   ctx.beginPath(); ctx.arc(ggx - cell * 0.075, ggy - cell * 0.36, Math.max(1.6, cell * 0.04), 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(ggx + cell * 0.075, ggy - cell * 0.36, Math.max(1.6, cell * 0.04), 0, Math.PI * 2); ctx.fill();
   ctx.shadowBlur = 0;
+  drawExitPortalLabel(ctx, game, cell, ex, ey, now, open);
   ctx.font = 'bold ' + Math.round(cell * 0.30) + 'px sans-serif';
   ctx.fillStyle = open ? '#ffffff' : '#c9cff5';
   ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 4;
@@ -806,21 +918,47 @@ function renderGame(ctx, game, now, dt) {
   ctx.restore();
 }
 
-/* The explorer minimap: visited cells bright, seen cells dim, glowing
-   markers for key, portal and hero. The "map that fills as you go" —
-   with lantern fog on, it charts real exploration progress. */
+/* A five-pointed star, for the minimap's blinking exit marker. */
+function drawStarShape(ctx, cx, cy, r) {
+  ctx.beginPath();
+  for (var i = 0; i < 10; i++) {
+    var ang = -Math.PI / 2 + i * Math.PI / 5;
+    var rad = i % 2 === 0 ? r : r * 0.45;
+    var px = cx + Math.cos(ang) * rad, py = cy + Math.sin(ang) * rad;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
+/* The explorer minimap, high contrast: explored corridors glow as warm
+   gold/amber paths over a deep purple-black unexplored void, glimpsed
+   cells smoulder dimmer amber, the hero is a big glowing green dot
+   with a pulsing ring, and the exit is a blinking gold star that
+   never fully fades — progress and destination read instantly. */
 function renderMinimap(ctx, game) {
   var W = ctx.canvas.width, H = ctx.canvas.height, w = game.level.w, h = game.level.h;
   var cell = Math.min(W / w, H / h), ox = (W - cell * w) / 2, oy = (H - cell * h) / 2;
-  ctx.fillStyle = '#05060f'; ctx.fillRect(0, 0, W, H);
-  var pal = game.palette;
+  var now = performance.now();
+  ctx.fillStyle = '#0d0620'; ctx.fillRect(0, 0, W, H);
+  /* unexplored void: deep purple-black cells with a faint violet grid */
+  for (var uy = 0; uy < h; uy++) for (var ux = 0; ux < w; ux++) {
+    ctx.fillStyle = '#120826';
+    ctx.fillRect(ox + ux * cell, oy + uy * cell, cell, cell);
+  }
+  ctx.strokeStyle = 'rgba(96,52,160,0.35)'; ctx.lineWidth = 1;
+  ctx.strokeRect(ox, oy, cell * w, cell * h);
   for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
     var i = y * w + x;
     if (!game.seen[i]) continue;
-    ctx.fillStyle = game.visited[i] ? pal.glow + '0.55)' : 'rgba(120,128,200,0.24)';
+    var visited = game.visited[i];
+    ctx.fillStyle = visited ? 'rgba(255,176,58,0.88)' : 'rgba(255,170,80,0.30)';
     ctx.fillRect(ox + x * cell, oy + y * cell, cell, cell);
-    ctx.strokeStyle = game.visited[i] ? pal.wall : 'rgba(120,128,200,0.45)';
-    ctx.lineWidth = 1.2;
+    if (visited) {
+      ctx.fillStyle = 'rgba(255,233,160,0.55)';
+      ctx.fillRect(ox + x * cell + cell * 0.22, oy + y * cell + cell * 0.22, cell * 0.56, cell * 0.56);
+    }
+    ctx.strokeStyle = visited ? '#ffd75e' : 'rgba(255,190,90,0.55)';
+    ctx.lineWidth = visited ? 1.7 : 1.1;
     var c = game.level.walls[i], px = ox + x * cell, py = oy + y * cell;
     ctx.beginPath();
     if (c & WALL_N) { ctx.moveTo(px, py); ctx.lineTo(px + cell, py); }
@@ -830,20 +968,46 @@ function renderMinimap(ctx, game) {
     ctx.stroke();
   }
   function dot(p, color, r, glow) {
-    if (glow) { ctx.shadowColor = color; ctx.shadowBlur = 6; }
+    if (glow) { ctx.shadowColor = color; ctx.shadowBlur = 7; }
     ctx.fillStyle = color;
     ctx.beginPath(); ctx.arc(ox + p[0] * cell + cell / 2, oy + p[1] * cell + cell / 2, r, 0, Math.PI * 2); ctx.fill();
     ctx.shadowBlur = 0;
   }
   game.level.gems.forEach(function (g, idx) {
-    if (!game.gemsTaken[idx] && game.seen[g[1] * w + g[0]]) dot(g, '#4fe3ff', Math.max(1.8, cell * 0.24), false);
+    if (!game.gemsTaken[idx] && game.seen[g[1] * w + g[0]]) dot(g, '#4fe3ff', Math.max(2.2, cell * 0.30), false);
   });
   game.level.sentries.forEach(function (s) {
-    if (game.seen[s.y * w + s.x]) dot([s.x, s.y], '#ff5252', Math.max(1.8, cell * 0.24), true);
+    if (game.seen[s.y * w + s.x]) dot([s.x, s.y], '#ff5252', Math.max(2.2, cell * 0.30), true);
   });
-  if (!game.hasKey && game.seen[game.level.key[1] * w + game.level.key[0]]) dot(game.level.key, '#ffd75e', Math.max(2.4, cell * 0.34), true);
-  if (game.seen[game.level.exit[1] * w + game.level.exit[0]]) dot(game.level.exit, '#c07bff', Math.max(2.4, cell * 0.36), true);
-  dot([game.hero.x, game.hero.y], '#ffffff', Math.max(2.6, cell * 0.38), true);
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.arc(ox + game.hero.x * cell + cell / 2, oy + game.hero.y * cell + cell / 2, Math.max(4, cell * 0.55), 0, Math.PI * 2); ctx.stroke();
+  if (!game.hasKey && game.seen[game.level.key[1] * w + game.level.key[0]]) dot(game.level.key, '#ffd75e', Math.max(3.2, cell * 0.42), true);
+  /* blinking gold star at the exit: pulses in size and brightness,
+     never fully off, so a frozen frame always shows it */
+  if (game.seen[game.level.exit[1] * w + game.level.exit[0]]) {
+    var ex = ox + game.level.exit[0] * cell + cell / 2, ey = oy + game.level.exit[1] * cell + cell / 2;
+    var blink = 0.5 + 0.5 * Math.sin(now / 240);
+    ctx.save();
+    ctx.globalAlpha = 0.78 + 0.22 * blink;
+    ctx.shadowColor = 'rgba(255,190,60,0.95)'; ctx.shadowBlur = 10 + 6 * blink;
+    ctx.fillStyle = '#ffd75e';
+    drawStarShape(ctx, ex, ey, Math.max(6.5, cell * (0.85 + 0.20 * blink)));
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#fff6c9';
+    drawStarShape(ctx, ex, ey, Math.max(3, cell * 0.40));
+    ctx.fill();
+    ctx.restore();
+  }
+  /* glowing green player dot with white core and pulsing ring */
+  var hx = ox + game.hero.x * cell + cell / 2, hy = oy + game.hero.y * cell + cell / 2;
+  ctx.save();
+  ctx.shadowColor = 'rgba(57,255,106,0.95)'; ctx.shadowBlur = 11;
+  ctx.fillStyle = '#39ff6a';
+  ctx.beginPath(); ctx.arc(hx, hy, Math.max(4.2, cell * 0.52), 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#eaffef';
+  ctx.beginPath(); ctx.arc(hx, hy, Math.max(1.8, cell * 0.22), 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(57,255,106,' + (0.55 + 0.35 * Math.sin(now / 300)).toFixed(3) + ')';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(hx, hy, Math.max(6.5, cell * 0.78), 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
 }

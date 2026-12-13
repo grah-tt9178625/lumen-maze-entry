@@ -1,15 +1,17 @@
-// LUMEN MAZE — build entry point (v3.2 sprint).
+// LUMEN MAZE — build entry point (v3.3 final sprint).
 //
 // LUMEN MAZE is a 4-level roguelike maze campaign in static files:
 // guide the Lumen Warden through four biomes (Ember Crypt, Frost
 // Vault, Verdant Ruin, Abyssal Void), find the golden key, gather
 // gems, dodge spike traps and sentry patrols, ride teleporters, burn
 // Flares to flood the lantern fog with light and freeze sentries, and
-// escape through the locked portal under its guardian statue. Three
-// maze generators (depth-first search, Prim's, Kruskal's), four
-// difficulties, BFS hints, progressive lantern fog of war, an explorer
-// minimap, floating score popups, medals and records, synthesized
-// sound — all offline, zero external references.
+// escape through the EXIT PORTAL — a gold-purple vortex with a
+// floating label, watched by a guardian statue in a red alert ring.
+// Three maze generators (depth-first search, Prim's, Kruskal's), four
+// difficulties, BFS hints, progressive lantern fog of war, a
+// high-contrast explorer minimap (gold paths on purple-black void, a
+// blinking gold star at the exit), floating score popups, medals and
+// records, synthesized sound — all offline, zero external references.
 //
 // Running `node main.ts` copies game/ and screenshots/ beside this file
 // into the output directory (MAKEFUN_OUTPUT_DIR, default /output) and

@@ -1,4 +1,4 @@
-/* LUMEN MAZE — maze-audio.js (v3.2 sprint)
+/* LUMEN MAZE — maze-audio.js (v3.3 final sprint)
    Tiny synthesized sound effects via WebAudio. No audio files, so the game
    stays fully offline. Every effect is a short oscillator envelope. */
 'use strict';

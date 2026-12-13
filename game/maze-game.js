@@ -1,4 +1,4 @@
-/* LUMEN MAZE — maze-game.js (v3.2 sprint)
+/* LUMEN MAZE — maze-game.js (v3.3 final sprint)
    Game state and rules: hero movement with an input queue and smooth
    interpolation, sentry patrol AI, trap/teleporter/gem/key interactions,
    the Flare tactical item (wide light pulse + 2 s sentry freeze, 3
@@ -8,7 +8,7 @@
    ON by default; F toggles it. */
 'use strict';
 
-var GAME_VERSION = '3.2';
+var GAME_VERSION = '3.3';
 
 var DIFFICULTIES = [
   { name: 'Sprout', w: 15, h: 11 },
@@ -163,7 +163,7 @@ function onEnterCell() {
     MazeAudio.key(); setTimeout(function () { MazeAudio.unlock(); }, 340);
     spawnParticles(game, hx, hy, '#ffd75e', 30);
     spawnPopup(game, hx, hy, '+300', '#ffd75e');
-    toast('🗝️ Golden Key found! The portal is open — escape!');
+    toast('🗝️ Golden Key found! The EXIT PORTAL is open — escape!');
   }
   game.level.traps.forEach(function (t, idx) {
     if (t[0] === hx && t[1] === hy && now >= game.invulnerableUntil) {
@@ -191,7 +191,7 @@ function onEnterCell() {
   }
   if (game.level.exit[0] === hx && game.level.exit[1] === hy) {
     if (game.hasKey) finishLevel(true);
-    else { MazeAudio.bump(); toast('🔒 The portal is locked. Find the Golden Key first!'); }
+    else { MazeAudio.bump(); toast('🔒 The EXIT PORTAL is locked. Find the Golden Key first!'); }
   }
   updateHud();
 }
@@ -338,7 +338,7 @@ function updateHud() {
   $('biome-badge').textContent = game.palette.name;
   $('objective-text').textContent = game.finished
     ? (game.hearts > 0 ? 'Objective complete: Escaped!' : 'Objective failed: hearts exhausted')
-    : game.hasKey ? 'Objective: Escape through the portal!' : 'Objective: Find the Golden Key';
+    : game.hasKey ? 'Objective: Escape through the EXIT PORTAL!' : 'Objective: Find the Golden Key';
   $('objective-icon').textContent = game.hasKey ? '✦' : '🗝️';
   var obj = game.hasKey ? game.level.exit : game.level.key;
   var dist = bfsDistances(game.level.walls, game.level.w, game.level.h, game.hero.x, game.hero.y);
@@ -359,7 +359,7 @@ function updateHud() {
   $('threat-traps').textContent = game.level.traps.length;
   $('threat-tele').textContent = game.level.teleporters.length / 2;
   $('seed-line').textContent = '#' + game.seed;
-  $('footer-status').textContent = game.hasKey ? 'Portal open — run for the light!' : 'Find the key. Mind the spikes. Escape.';
+  $('footer-status').textContent = game.hasKey ? 'EXIT PORTAL open — run for the light!' : 'Find the key. Mind the spikes. Escape.';
 }
 
 var toastTimer = null;
@@ -377,7 +377,7 @@ function showHint() {
   var target = game.hasKey ? game.level.exit : game.level.key;
   game.hintPath = bfsPath(game.level.walls, game.level.w, game.level.h, game.hero.x, game.hero.y, target[0], target[1]);
   game.hintUntil = performance.now() + 6000;
-  toast(game.hasKey ? '✦ The light shows the way to the portal' : '✦ The light shows the way to the key');
+  toast(game.hasKey ? '✦ The light shows the way to the EXIT PORTAL' : '✦ The light shows the way to the key');
 }
 function syncBiomeButtons() {
   document.querySelectorAll('.biome-btn').forEach(function (btn) {

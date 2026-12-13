@@ -1,11 +1,11 @@
-/* LUMEN MAZE — maze-generators.js (v3.2 sprint)
+/* LUMEN MAZE — maze-generators.js (v3.3 final sprint)
    Three procedural maze generators (depth-first search, Prim's, Kruskal's),
    a braid pass that knocks down extra walls for loops, BFS pathfinding,
    and the placement logic for the key, gems, traps, teleporters and sentries.
    Pure logic, no DOM: the same code is exercised by the self-test. */
 'use strict';
 
-var MAZE_ENGINE_VERSION = '3.2';
+var MAZE_ENGINE_VERSION = '3.3';
 
 /* Wall bits per cell. */
 var WALL_N = 1, WALL_E = 2, WALL_S = 4, WALL_W = 8;

@@ -1,6 +1,7 @@
-/* LUMEN MAZE — style.css (v3.2 sprint): arcane neon layout with slim
-   sidebars so the maze takes the stage, a settings drawer modal, and a
-   big readable HUD with the Flare charge counter. */
+/* LUMEN MAZE — style.css (v3.3 final sprint): arcane neon layout with
+   slim sidebars so the maze takes the stage, a settings drawer modal,
+   a big readable HUD with the Flare charge counter, and a high-contrast
+   explorer map panel whose Explored percentage reads at thumbnail size. */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 :root {
   --bg: #070812; --panel: #101126; --panel2: #171836; --line: #2c2e5e;
@@ -100,7 +101,7 @@ button.flare-btn:hover { background: linear-gradient(135deg,#fff8c9,#ffc35c 60%,
 .sw { display: inline-block; width: 13px; height: 13px; border-radius: 4px; margin-right: 7px; vertical-align: -2px; }
 .hero-sw { background: radial-gradient(circle at 35% 35%, #fff, #ffd75e 60%, #ff9a3c); border-radius: 50%; }
 .key-sw { background: var(--gold); box-shadow: 0 0 7px var(--gold); }
-.portal-sw { background: radial-gradient(circle, #b7f6ff, #7c5cff 65%, #2a1a6e); border-radius: 50%; }
+.portal-sw { background: radial-gradient(circle, #fff6c9, #ffd75e 32%, #c07bff 68%, #2a1a6e); border-radius: 50%; box-shadow: 0 0 8px rgba(255,215,94,.8); }
 .gem-sw { background: #4fe3ff; transform: rotate(45deg); border-radius: 2px; }
 .trap-sw { background: repeating-linear-gradient(90deg,#ff5c5c 0 3px,#5e1010 3px 6px); }
 .tele-sw { background: radial-gradient(circle, #fff, #ff5ce1 55%, #5e1060); border-radius: 50%; }
@@ -162,10 +163,16 @@ button.flare-btn:hover { background: linear-gradient(135deg,#fff8c9,#ffc35c 60%,
 #dpad { display: none; text-align: center; margin-top: 10px; }
 #dpad button { width: 58px; height: 48px; font-size: 18px; margin: 3px; flex: none; }
 
-/* ---------- right panel ---------- */
-#minimap { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); background: #05060f; }
-.map-stats { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+/* ---------- right panel / explorer map: gold paths on void purple ---------- */
+#minimap {
+  width: 100%; height: auto; border-radius: 10px;
+  border: 2px solid rgba(255,215,94,.55); background: #0d0620;
+  box-shadow: 0 0 18px rgba(255,176,58,.28), inset 0 0 24px rgba(60,20,120,.55);
+}
+.map-stats { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); margin-top: 5px; }
 .map-stats b { color: var(--text); }
+.map-stats .explored-big { font-size: 16px; font-weight: 800; color: #ffe9a8; letter-spacing: .3px; }
+.map-stats .explored-big b { color: var(--gold); font-size: 21px; font-weight: 900; text-shadow: 0 0 10px rgba(255,215,94,.55); }
 .progress-track { height: 11px; background: #0b0c22; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; }
 #run-progress { height: 100%; width: 0%; background: linear-gradient(90deg,#54e08a,#ffd75e); transition: width .4s; }
 .checklist { list-style: none; font-size: 13px; line-height: 1.5; margin-top: 3px; color: #c9cdf5; }

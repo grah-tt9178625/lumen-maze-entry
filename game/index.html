@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="LUMEN MAZE — a 4-biome, 4-level roguelike maze game: find the golden key, grab gems, dodge traps and sentries, burn Flares to freeze patrols, and escape through the portal. Fully offline, no dependencies.">
+<meta name="description" content="LUMEN MAZE — a 4-biome, 4-level roguelike maze game: find the golden key, grab gems, dodge traps and sentries, burn Flares to freeze patrols, and escape through the EXIT PORTAL. Fully offline, no dependencies.">
 <title>LUMEN MAZE — 4 Biomes, 4 Levels, Traps, Sentries, Flares, Medals &amp; One Golden Key</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -85,10 +85,10 @@
 
     <aside id="panel-right" class="panel">
       <h2>🧭 Explorer's Map</h2>
-      <p class="panel-sub">The map fills as you explore.</p>
+      <p class="panel-sub">Gold paths are explored. The blinking ★ is the EXIT PORTAL.</p>
       <canvas id="minimap" width="300" height="140"></canvas>
       <div class="map-stats">
-        <span>Explored <b id="map-explored">0%</b></span>
+        <span class="explored-big">Explored <b id="map-explored">0%</b></span>
         <span>Par <b id="map-par">0</b> steps</span>
       </div>
       <p class="seedline">🎲 Daily Seed <b id="seed-line">#20261213</b></p>
@@ -119,12 +119,12 @@
         <li>▲ Spike traps armed: <b id="threat-traps">0</b></li>
         <li>◎ Teleporter pairs: <b id="threat-tele">0</b></li>
       </ul>
-      <p class="tip">💡 <b>Tip:</b> <b>Space</b> = Flare (sentries freeze 2 s). <b>H</b> lights the path.</p>
+      <p class="tip">💡 <b>Tip:</b> <b>Space</b> = Flare (sentries freeze 2 s). <b>H</b> lights the path to the EXIT PORTAL.</p>
     </aside>
   </main>
 
   <footer id="footer">
-    <span>LUMEN MAZE v3.2 — an original offline maze game · 3 generators · 4 biomes · 4 levels · lantern fog, Flares, traps, teleporters, sentries &amp; medals</span>
+    <span>LUMEN MAZE v3.3 final sprint — an original offline maze game · 3 generators · 4 biomes · 4 levels · lantern fog, Flares, traps, teleporters, sentries &amp; medals</span>
     <span id="footer-status">Find the key. Mind the spikes. Escape.</span>
   </footer>
 </div>
@@ -158,14 +158,14 @@
       <li><b>Dodge traps &amp; sentries</b> — each hit costs a heart.</li>
       <li><b>Burn a Flare</b> (Space, ×3 per run) to flood the fog with light and freeze sentries for 2 s.</li>
       <li><b>Ride teleporters</b> to cut across the labyrinth.</li>
-      <li><b>Escape through the portal</b> before your hearts run out.</li>
+      <li><b>Escape through the EXIT PORTAL</b> — follow its gold-purple vortex and floating label before your hearts run out.</li>
     </ol>
 
     <h3>Legend</h3>
     <ul class="legend">
       <li><span class="sw hero-sw"></span> You — the Lumen Warden</li>
       <li><span class="sw key-sw"></span> Golden Key</li>
-      <li><span class="sw portal-sw"></span> Exit Portal (locked)</li>
+      <li><span class="sw portal-sw"></span> EXIT PORTAL (gold-purple vortex, locked until the key)</li>
       <li><span class="sw gem-sw"></span> Gem (+150 pts)</li>
       <li><span class="sw trap-sw"></span> Spike Trap (−1 ♥)</li>
       <li><span class="sw tele-sw"></span> Teleporter pair</li>
