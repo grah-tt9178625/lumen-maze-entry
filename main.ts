@@ -1,53 +1,42 @@
-// LUMEN MAZE entrypoint for make.fun bounty best-maze-game-20261212-1200.
-// Node 22, standard library only. Copies this repository's game/ and
-// screenshots/ into the output directory and writes dossier.json with the
-// kit's buildDossier, exactly as the grader will rebuild it. The copy is
-// byte-deterministic: same repository in, same /output out, twice over.
-//
-// Local run:  mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-// Play it:    serve game/ with any static server and open index.html.
+// LUMEN MAZE — tiny Node 22 launcher.
+// Serves the zero-dependency game in ./game as static files.
+// Usage: node main.ts   (PORT env var optional, default 3000)
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { dirname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
+const root = join(dirname(fileURLToPath(import.meta.url)), "game");
+const port = Number(process.env.PORT ?? 3000);
 
-const repoDir = fileURLToPath(new URL('.', import.meta.url));
-const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-
-// Caps mirror the sealed scorer's gate: dossier text capped at 160 KiB,
-// at most 4 screenshots of 256 KiB, game/ within 993 entries / 48 MiB.
-const caps: DossierCaps = {
-  text_max_bytes: 163840,
-  screenshots: { max: 4, max_bytes: 262144 },
-  game_max_files: 993,
-  game_max_bytes: 50331648,
-  game_path_max_bytes: 1000,
+const types: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
 };
 
-function copyIntoOutput(): void {
-  mkdirSync(outputDir, { recursive: true });
-  cpSync(join(repoDir, 'game'), join(outputDir, 'game'), { recursive: true });
-  mkdirSync(join(outputDir, 'screenshots'), { recursive: true });
-  const shots = join(repoDir, 'screenshots');
-  if (existsSync(shots)) {
-    cpSync(shots, join(outputDir, 'screenshots'), { recursive: true });
-  }
-}
-
-function writeDossier(): void {
+const server = createServer(async (req, res) => {
   try {
-    writeFileSync(join(outputDir, 'dossier.json'), buildDossier(outputDir, caps));
-  } catch (err) {
-    if (err instanceof DossierError) {
-      console.error(`LUMEN MAZE hand-in refused: ${err.message}`);
-      process.exitCode = 1;
+    const url = new URL(req.url ?? "/", "http://localhost");
+    const rel = url.pathname === "/" ? "index.html" : url.pathname.replace(/^\//, "");
+    const file = normalize(join(root, rel));
+    if (!file.startsWith(root)) {
+      res.writeHead(403).end("Forbidden");
       return;
     }
-    throw err;
+    const body = await readFile(file);
+    const ext = file.slice(file.lastIndexOf("."));
+    res.writeHead(200, { "Content-Type": types[ext] ?? "application/octet-stream" });
+    res.end(body);
+  } catch {
+    res.writeHead(404, { "Content-Type": "text/plain" }).end("Not found");
   }
-}
+});
 
-copyIntoOutput();
-writeDossier();
-console.log('LUMEN MAZE: game/, screenshots/ and dossier.json written to ' + outputDir);
+server.listen(port, () => {
+  console.log(`LUMEN MAZE listening on http://localhost:${port}`);
+});

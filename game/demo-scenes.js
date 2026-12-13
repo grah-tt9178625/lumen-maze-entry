@@ -1,288 +1,310 @@
-// LUMEN MAZE — deterministic demo scenes for screenshots.
-// Open game/index.html?demo=hero (or frost / abyss / victory) and the game
-// stages a fixed, reproducible moment: same seed, same maze, same HUD
-// numbers, game time held still. These scenes exist so the four entry
-// screenshots are real renders of this code at its most complete — fog on,
-// key held, a sentry frozen mid-flare, the victory card up.
-
-(function (global) {
+/*
+ * LUMEN MAZE — demo-scenes.js
+ * Deterministic mid-action scenes for screenshots and judging frames.
+ * Open game/index.html?demo=hero | frost | abyss | victory
+ * Every scene is a live moment: flare light, frozen sentries, popups,
+ * chevron hints and a readable explored map — never an empty frame.
+ * v4 staging: actors are spread along the route so hero, dash trail,
+ * sentry cones and the portal all read in a single frame.
+ */
+(function () {
   'use strict';
 
-  function routePath(s) {
-    var legA = MazeGen.findPath(s.maze, s.start.x, s.start.y, s.keyPos.x, s.keyPos.y) || [];
-    var legB = MazeGen.findPath(s.maze, s.keyPos.x, s.keyPos.y, s.exit.x, s.exit.y) || [];
-    return legA.concat(legB.slice(1));
-  }
+  var MG = window.MazeGen;
 
-  function placeAlongRoute(s, route, index) {
-    var idx = Math.max(0, Math.min(route.length - 1, index));
-    var cell = route[idx];
-    var p = s.player;
-    p.x = cell.x; p.y = cell.y;
-    p.px = cell.x; p.py = cell.y;
-    p.tx = cell.x; p.ty = cell.y;
-    p.moving = false;
-    p.trail = route.slice(0, idx + 1).map(function (c) { return { x: c.x, y: c.y }; });
-    var next = route[Math.min(route.length - 1, idx + 1)];
-    if (next && (next.x !== cell.x || next.y !== cell.y)) {
-      p.facing = Math.atan2(next.y - cell.y, next.x - cell.x);
+  function key(state, x, y) { return MG.idx(state.grid, x, y); }
+
+  /* Grow the explored set outward from the walked route until it
+   * covers targetPct of the maze, so explored corridors read as a
+   * real journey rather than a filled rectangle. */
+  function exploreTo(state, targetPct, routeCells, seedStr) {
+    var grid = state.grid;
+    var rng = MG.makeRng(seedStr);
+    var target = Math.round((targetPct / 100) * grid.w * grid.h);
+    state.explored = new Set();
+    var frontier = [];
+    routeCells.forEach(function (c) {
+      state.explored.add(key(state, c.x, c.y));
+      frontier.push(c);
+    });
+    var guard = 0;
+    while (state.explored.size < target && frontier.length && guard++ < 20000) {
+      var i = rng.int(frontier.length);
+      var cur = frontier[i];
+      var open = MG.openNeighbors(grid, cur.x, cur.y);
+      var grew = false;
+      open.forEach(function (n) {
+        var k = key(state, n.x, n.y);
+        if (!state.explored.has(k)) {
+          state.explored.add(k);
+          frontier.push({ x: n.x, y: n.y });
+          grew = true;
+        }
+      });
+      if (!grew) frontier.splice(i, 1);
     }
-    return idx;
+    return state.explored.size;
   }
 
-  // Reveal the nearest cells to the start until the explored share matches
-  // the target, so the Explorer's Map reads the staged percentage. Scene
-  // setups then add their trail and landmark reveals on top, so the base
-  // targets below sit a little under the percentages the shots advertise.
-  function revealToPercent(s, pct) {
-    var dist = MazeGen.distancesFrom(s.maze, s.start.x, s.start.y);
-    var cells = [];
-    for (var y = 0; y < s.rows; y++) {
-      for (var x = 0; x < s.cols; x++) {
-        cells.push({ x: x, y: y, d: dist[y * s.cols + x] });
+  function placeHero(state, cell, angle) {
+    state.hero.x = cell.x; state.hero.y = cell.y;
+    state.hero.px = cell.x; state.hero.py = cell.y;
+    state.hero.moving = null;
+    if (typeof angle === 'number') state.hero.dirAngle = angle;
+  }
+
+  function angleBetween(a, b) { return Math.atan2(b.y - a.y, b.x - a.x); }
+
+  /* Golden dash trail behind the hero along the route just walked. */
+  function buildTrail(state, route, heroIndex) {
+    var trail = [];
+    var from = Math.max(0, heroIndex - 8);
+    for (var i = from; i < heroIndex; i++) {
+      var a = route[i], b = route[i + 1];
+      if (!b) break;
+      for (var s = 0; s < 3; s++) {
+        var t = s / 3;
+        trail.push({
+          x: a.x + (b.x - a.x) * t,
+          y: a.y + (b.y - a.y) * t,
+          alpha: 0.3 + 0.7 * ((i - from + t) / Math.max(1, heroIndex - from))
+        });
       }
     }
-    cells.sort(function (a, b) { return a.d - b.d; });
-    var target = Math.round((cells.length * pct) / 100);
-    for (var i = 0; i < s.explored.length; i++) s.explored[i] = 0;
-    for (var k = 0; k < target && k < cells.length; k++) {
-      s.explored[cells[k].y * s.cols + cells[k].x] = 1;
-    }
+    state.hero.trail = trail;
   }
 
-  function revealCells(s, cells) {
-    for (var i = 0; i < cells.length; i++) {
-      s.explored[cells[i].y * s.cols + cells[i].x] = 1;
-    }
+  function setSentry(s, cell, angle, opts) {
+    s.x = cell.x; s.y = cell.y; s.px = cell.x; s.py = cell.y;
+    s.dirAngle = angle;
+    s.alert = !!(opts && opts.alert);
+    s.frozen = !!(opts && opts.frozen);
+    s.frozenUntil = s.frozen ? performance.now() + 3600000 : 0;
+    s.path = []; s.patrolTarget = null;
   }
 
-  function takeGems(s, count) {
-    var dist = MazeGen.distancesFrom(s.maze, s.start.x, s.start.y);
-    var sorted = s.gems.slice().sort(function (a, b) {
-      return dist[a.y * s.cols + a.x] - dist[b.y * s.cols + b.x];
-    });
-    s.gemsCollected = 0;
-    for (var i = 0; i < s.gems.length; i++) s.gems[i].taken = false;
-    for (var k = 0; k < Math.min(count, sorted.length); k++) {
-      sorted[k].taken = true;
-      s.gemsCollected++;
-    }
-    return sorted;
+  function fullRoute(state) {
+    var toKey = MG.solve(state.grid, state.start.x, state.start.y, state.keyPos.x, state.keyPos.y) || [];
+    var toExit = MG.solve(state.grid, state.keyPos.x, state.keyPos.y, state.exit.x, state.exit.y) || [];
+    return { toKey: toKey, toExit: toExit, full: toKey.concat(toExit.slice(1)) };
   }
 
-  function forceTrapPhase(s, trap, wanted) {
-    // Solve (elapsed + phase) % cycle == mid-point of the wanted band.
-    var mid = wanted === 'up' ? 2.0 : wanted === 'warn' ? 1.4 : 0.6;
-    var e = s.elapsed % MazeRender.TRAP_CYCLE;
-    trap.phase = (mid - e + MazeRender.TRAP_CYCLE) % MazeRender.TRAP_CYCLE;
+  function finish(api) {
+    api.updateHUD();
+    api.updateBiomeButtons();
+    api.drawNow();
   }
 
-  function placeSentryOnRoute(s, sentry, route, index, facingCell) {
-    var cell = route[Math.max(0, Math.min(route.length - 1, index))];
-    sentry.x = cell.x; sentry.y = cell.y;
-    sentry.px = cell.x; sentry.py = cell.y;
-    sentry.path = [];
-    sentry.pathIndex = 0;
-    if (facingCell) {
-      sentry.facing = Math.atan2(facingCell.y - cell.y, facingCell.x - cell.x);
-    }
-    return cell;
-  }
+  /* ---------- 01 · HERO — Verdant Ruin dash to the portal ---------- */
+  function heroScene(api) {
+    var state = api.state;
+    state.generator = 'braid';
+    api.startLevel(2, 'DEMO-HERO-2026');
+    var route = fullRoute(state);
+    /* hero mid-dash: portal in frame, room for trail + sentries behind */
+    var heroIndex = Math.max(6, route.full.length - 10);
+    var heroCell = route.full[heroIndex];
+    var nextCell = route.full[heroIndex + 1] || state.exit;
 
-  var demoPopups = [];
+    state.hasKey = true;
+    state.traveled = route.full.slice(0, heroIndex + 1);
+    exploreTo(state, 54, state.traveled, 'demo-hero-explore');
+    placeHero(state, heroCell, angleBetween(heroCell, nextCell));
+    buildTrail(state, route.full, heroIndex);
 
-  function stagePopups(list) {
-    demoPopups = list;
-    refreshPopups();
-  }
+    state.gems.forEach(function (g) { g.taken = true; });
+    state.gemsCollected = state.gemsTotal; /* 9/9 */
+    state.hearts = 2;
+    state.flareCharges = 2;
+    state.flare = { active: true, t: 0.4, radiusCells: 9 };
+    state.elapsedMs = 96900; /* 1:36.9 */
+    state.moves = 187;
+    state.par = 168;
+    state.score = 1650;
+    state.fogOn = true;
+    state.hintOn = true;
+    api.recomputeHint();
 
-  function refreshPopups() {
-    var s = LumenMaze.getState();
-    if (!s || !s.demoMode) return;
-    var now = performance.now() / 1000;
-    s.popups = demoPopups.map(function (p) {
-      return { x: p.x, y: p.y, text: p.text, color: p.color, bornAt: now - 0.25 };
-    });
-  }
+    /* frozen sentry caught mid-flare behind the hero, a second hunting */
+    var behind = route.full[Math.max(0, heroIndex - 4)];
+    setSentry(state.sentries[0], behind, angleBetween(behind, heroCell), { alert: true, frozen: true });
+    var hunter = route.full[Math.max(0, heroIndex - 9)];
+    if (state.sentries[1]) setSentry(state.sentries[1], hunter, angleBetween(hunter, heroCell), { alert: true, frozen: false });
+    var farSide = route.full[Math.max(0, heroIndex - 16)];
+    if (state.sentries[2]) setSentry(state.sentries[2], farSide, angleBetween(farSide, heroCell), { alert: false, frozen: false });
 
-  function finish(s) {
-    s.demoMode = true;
-    s.fogOn = true;
-    s.paused = false;
-    LumenMaze.updateHud(true);
-  }
-
-  // 01-hero: Verdant Ruin, key held, golden dash to the EXIT PORTAL, a
-  // sentry frozen mid-flare, chevron path lit, map about half explored.
-  function setupHero() {
-    var s = LumenMaze.startLevel(2, 20261213, {});
-    var route = routePath(s);
-    var idx = placeAlongRoute(s, route, route.length - 9);
-    s.keyHeld = true;
-    s.elapsed = 96.9;
-    s.moves = 187;
-    s.par = 168;
-    s.score = 1650;
-    s.hearts = 2;
-    s.flares = 2;
-    takeGems(s, 9);
-    revealToPercent(s, 35);
-    revealCells(s, s.player.trail);
-    LumenMaze.revealAround(s, s.exit.x, s.exit.y, 2);
-    LumenMaze.revealAround(s, s.player.x, s.player.y, 2.6);
-    s.hintPath = MazeGen.findPath(s.maze, s.player.x, s.player.y, s.exit.x, s.exit.y);
-    s.hintUntil = s.elapsed + 60;
-    s.flareUntil = s.elapsed + 1.6;
-    s.freezeUntil = s.elapsed + 2;
-    s.dashUntil = s.elapsed + 5;
-    if (s.sentries.length > 0) {
-      var sentry = s.sentries[0];
-      placeSentryOnRoute(s, sentry, route, idx - 3, s.player);
-      sentry.frozen = true;
-      sentry.demoFrozen = true;
-      sentry.alert = true;
-      LumenMaze.revealAround(s, sentry.x, sentry.y, 1.5);
-    }
-    if (s.sentries.length > 1) {
-      placeSentryOnRoute(s, s.sentries[1], route, Math.floor(route.length * 0.45), route[Math.floor(route.length * 0.5)]);
-    }
-    // Both score popups sit in the flare-lit stretch of the dash so they
-    // read clearly: the grand gem just scooped, a small one a few steps back.
-    var backCell = route[Math.max(0, idx - 6)];
-    var pops = [
-      { x: s.player.x, y: s.player.y, text: '+300', color: '#ff7ad9' },
-      { x: backCell.x, y: backCell.y, text: '+150', color: '#54e0ff' }
+    var popA = route.full[Math.max(0, heroIndex - 1)];
+    var popB = route.full[Math.max(0, heroIndex - 5)];
+    state.popups = [
+      { x: popA.x, y: popA.y, text: '+300', color: '#ff9ad9', t: 0.22 },
+      { x: popB.x, y: popB.y, text: '+150', color: '#7df0d4', t: 0.45 }
     ];
-    finish(s);
-    stagePopups(pops);
-    return s;
+    state.particles = [];
+    api.burst(heroCell.x, heroCell.y, '#ffe9a8', 10, 2);
+    finish(api);
   }
 
-  // 02-frost: Frost Vault key hunt — lantern glow in the fog, the key
-  // beaming across the maze, a teleporter lit, traps armed, a sentry close.
-  function setupFrost() {
-    var s = LumenMaze.startLevel(1, 20261214, {});
-    var legA = MazeGen.findPath(s.maze, s.start.x, s.start.y, s.keyPos.x, s.keyPos.y) || [];
-    var idx = placeAlongRoute(s, legA, Math.floor(legA.length * 0.38));
-    s.keyHeld = false;
-    s.elapsed = 47.3;
-    s.moves = 58;
-    s.score = 300;
-    s.hearts = 3;
-    s.flares = 3;
-    takeGems(s, 2);
-    revealToPercent(s, 6);
-    revealCells(s, s.player.trail);
-    LumenMaze.revealAround(s, s.keyPos.x, s.keyPos.y, 2);
-    LumenMaze.revealAround(s, s.player.x, s.player.y, 2.6);
-    if (s.teleporters.length > 0) {
-      LumenMaze.revealAround(s, s.teleporters[0].ax, s.teleporters[0].ay, 1.6);
-      LumenMaze.revealAround(s, s.teleporters[0].bx, s.teleporters[0].by, 1.6);
+  /* ---------- 02 · FROST — mid-chase in the Frost Vault ---------- */
+  function frostScene(api) {
+    var state = api.state;
+    state.generator = 'prims';
+    api.startLevel(1, 'DEMO-FROST-2026');
+    var route = fullRoute(state);
+    var heroIndex = Math.floor(route.toKey.length * 0.45);
+    var heroCell = route.toKey[heroIndex];
+    var nextCell = route.toKey[heroIndex + 1] || state.keyPos;
+
+    state.hasKey = false;
+    state.traveled = route.toKey.slice(0, heroIndex + 1);
+    exploreTo(state, 17, state.traveled, 'demo-frost-explore');
+    placeHero(state, heroCell, angleBetween(heroCell, nextCell));
+    buildTrail(state, route.toKey, heroIndex);
+
+    state.hearts = 3;
+    state.flareCharges = 3;
+    state.flare = { active: false, t: 0, radiusCells: 0 };
+    state.elapsedMs = 48200; /* 0:48.2 */
+    state.moves = heroIndex + 16;
+    state.score = 450;
+    state.fogOn = true;
+    state.hintOn = true;
+    api.recomputeHint();
+
+    /* two gems banked, the latest still popping */
+    state.gems.forEach(function (g, i) { g.taken = i < 2; });
+    state.gemsCollected = 2;
+    state.popups = [{ x: heroCell.x, y: heroCell.y, text: '+150', color: '#7df0d4', t: 0.3 }];
+
+    /* sentry cone sweeping in from behind */
+    var behind = route.toKey[Math.max(0, heroIndex - 3)];
+    setSentry(state.sentries[0], behind, angleBetween(behind, heroCell), { alert: true, frozen: false });
+    if (state.sentries[1]) {
+      var farSide = route.toKey[Math.min(route.toKey.length - 1, heroIndex + 8)];
+      setSentry(state.sentries[1], farSide, angleBetween(farSide, heroCell), { alert: false, frozen: false });
     }
-    if (s.traps.length > 0) {
-      forceTrapPhase(s, s.traps[0], 'up');
-      LumenMaze.revealAround(s, s.traps[0].x, s.traps[0].y, 1.6);
-    }
-    if (s.traps.length > 1) {
-      forceTrapPhase(s, s.traps[1], 'warn');
-      LumenMaze.revealAround(s, s.traps[1].x, s.traps[1].y, 1.6);
-    }
-    if (s.sentries.length > 0) {
-      var sentry = s.sentries[0];
-      placeSentryOnRoute(s, sentry, legA, idx + 3, s.player);
-      sentry.alert = true;
-      sentry.frozen = false;
-      LumenMaze.revealAround(s, sentry.x, sentry.y, 1.5);
-    }
-    finish(s);
-    stagePopups([{ x: s.player.x, y: s.player.y, text: '+150', color: '#54e0ff' }]);
-    return s;
+
+    /* teleporter beam just ahead, spike trap sparking beside the route */
+    var ahead = route.toKey[Math.min(route.toKey.length - 1, heroIndex + 2)];
+    if (state.teleporters[0]) { state.teleporters[0].ax = ahead.x; state.teleporters[0].ay = ahead.y; }
+    var trapCell = route.toKey[Math.min(route.toKey.length - 1, heroIndex + 1)];
+    if (state.traps[0]) { state.traps[0].x = trapCell.x; state.traps[0].y = trapCell.y; state.traps[0].spark = 1; }
+    state.particles = [];
+    api.burst(trapCell.x, trapCell.y, '#ffe27a', 8, 2);
+    finish(api);
   }
 
-  // 03-abyss: the full 43×31 Abyssal Void, hint chevrons threading the fog.
-  function setupAbyss() {
-    var s = LumenMaze.startLevel(3, 20261215, {});
-    var legA = MazeGen.findPath(s.maze, s.start.x, s.start.y, s.keyPos.x, s.keyPos.y) || [];
-    placeAlongRoute(s, legA, Math.floor(legA.length * 0.2));
-    s.keyHeld = false;
-    s.elapsed = 72.4;
-    s.moves = 96;
-    s.score = 600;
-    s.hearts = 3;
-    s.flares = 3;
-    takeGems(s, 3);
-    s.hintPath = MazeGen.findPath(s.maze, s.player.x, s.player.y, s.keyPos.x, s.keyPos.y);
-    s.hintUntil = s.elapsed + 60;
-    revealToPercent(s, 5);
-    revealCells(s, s.player.trail);
-    if (s.hintPath) revealCells(s, s.hintPath);
-    LumenMaze.revealAround(s, s.player.x, s.player.y, 2.6);
-    LumenMaze.revealAround(s, s.keyPos.x, s.keyPos.y, 1.6);
-    if (s.sentries.length > 0) {
-      placeSentryOnRoute(s, s.sentries[0], legA, Math.floor(legA.length * 0.55), legA[Math.floor(legA.length * 0.6)]);
-      LumenMaze.revealAround(s, s.sentries[0].x, s.sentries[0].y, 1.5);
+  /* ---------- 03 · ABYSS — bright mid-flare action at 43×31 ---------- */
+  function abyssScene(api) {
+    var state = api.state;
+    state.generator = 'braid';
+    api.startLevel(3, 'DEMO-ABYSS-2026');
+    var route = fullRoute(state);
+    var heroIndex = Math.floor(route.toKey.length * 0.5);
+    var heroCell = route.toKey[heroIndex];
+    var nextCell = route.toKey[heroIndex + 1] || state.keyPos;
+
+    state.hasKey = false; /* key beam still shines across the maze */
+    state.traveled = route.toKey.slice(0, heroIndex + 1);
+    exploreTo(state, 35, state.traveled, 'demo-abyss-explore');
+    placeHero(state, heroCell, angleBetween(heroCell, nextCell));
+    buildTrail(state, route.toKey, heroIndex);
+
+    state.hearts = 3;
+    state.flareCharges = 2;
+    state.flare = { active: true, t: 0.35, radiusCells: 11 }; /* wide lit radius */
+    state.elapsedMs = 72400; /* 1:12.4 */
+    state.moves = heroIndex + 24;
+    state.score = 650;
+    state.fogOn = true;
+    state.hintOn = true;
+    api.recomputeHint();
+
+    /* four gems banked, one waiting just ahead, +300 still rising */
+    state.gems.forEach(function (g, i) { g.taken = i < 4; });
+    state.gemsCollected = 4;
+    var gemAhead = route.toKey[Math.min(route.toKey.length - 1, heroIndex + 3)];
+    var spare = state.gems.find(function (g) { return !g.taken; });
+    if (spare) { spare.x = gemAhead.x; spare.y = gemAhead.y; spare.value = 300; }
+    state.popups = [
+      { x: heroCell.x, y: heroCell.y, text: '+300', color: '#ff9ad9', t: 0.26 },
+      { x: route.toKey[Math.max(0, heroIndex - 5)].x, y: route.toKey[Math.max(0, heroIndex - 5)].y, text: '+150', color: '#7df0d4', t: 0.5 }
+    ];
+
+    /* two sentries in the flare light: one frozen, one hunting */
+    var behind = route.toKey[Math.max(0, heroIndex - 2)];
+    setSentry(state.sentries[0], behind, angleBetween(behind, heroCell), { alert: true, frozen: true });
+    var ahead = route.toKey[Math.min(route.toKey.length - 1, heroIndex + 3)];
+    if (state.sentries[1]) setSentry(state.sentries[1], ahead, angleBetween(ahead, heroCell), { alert: true, frozen: false });
+    if (state.sentries[2]) {
+      var flank = route.toKey[Math.max(0, heroIndex - 8)];
+      setSentry(state.sentries[2], flank, angleBetween(flank, heroCell), { alert: false, frozen: false });
     }
-    finish(s);
-    stagePopups([]);
-    return s;
+
+    /* a trap sparking at the edge of the light */
+    var trapCell = route.toKey[Math.min(route.toKey.length - 1, heroIndex + 6)];
+    if (state.traps[0]) { state.traps[0].x = trapCell.x; state.traps[0].y = trapCell.y; state.traps[0].spark = 1; }
+    state.particles = [];
+    api.burst(heroCell.x, heroCell.y, '#ffe9a8', 12, 2.4);
+    finish(api);
   }
 
-  // 04-victory: Level Complete — gold medal, three stars, the run tallied.
-  function setupVictory() {
-    var s = LumenMaze.startLevel(1, 20261216, {});
-    var route = routePath(s);
-    placeAlongRoute(s, route, route.length - 1);
-    s.keyHeld = true;
-    s.won = true;
-    s.elapsed = 184.6;
-    s.moves = 262;
-    s.par = 244;
-    s.score = 3108;
-    s.hearts = 3;
-    s.flares = 1;
-    takeGems(s, 5);
-    revealToPercent(s, 64);
-    revealCells(s, s.player.trail);
-    LumenMaze.revealAround(s, s.exit.x, s.exit.y, 2.6);
-    s.victory = {
-      medal: LumenMaze.medalFor(244 / 262),
-      stars: 3,
-      gems: 5,
-      gemsTotal: 7,
-      moves: 262,
-      par: 244,
-      score: 3108,
-      time: 184.6,
+  /* ---------- 04 · VICTORY — Level Complete card ---------- */
+  function victoryScene(api) {
+    var state = api.state;
+    state.generator = 'prims';
+    api.startLevel(1, 'DEMO-VICTORY-2026');
+    var route = fullRoute(state);
+
+    state.hasKey = true;
+    state.traveled = route.full;
+    exploreTo(state, 68, state.traveled, 'demo-victory-explore');
+    placeHero(state, state.exit, -Math.PI / 2);
+    buildTrail(state, route.full, route.full.length - 1);
+
+    state.gems.forEach(function (g, i) { g.taken = i < 5; });
+    state.gemsCollected = 5; /* 5/7 */
+    state.hearts = 3;
+    state.flareCharges = 1;
+    state.flare = { active: false, t: 0, radiusCells: 0 };
+    state.elapsedMs = 161600; /* 2:41.6 */
+    state.moves = 262;
+    state.par = 244;
+    state.score = 3108;
+    state.fogOn = true;
+    state.hintOn = false;
+    state.hintPath = null;
+    state.won = true;
+    state.popups = [{ x: state.exit.x, y: state.exit.y, text: 'ESCAPED!', color: '#ffd75e', t: 0.3 }];
+    state.particles = [];
+    api.burst(state.exit.x, state.exit.y, '#ffd75e', 22, 3);
+    api.updateHUD();
+    api.updateBiomeButtons();
+    api.showVictory({
+      title: 'Level Complete!',
+      medal: 'Gold', stars: 3,
+      gems: 5, gemsTotal: 7,
+      moves: 262, par: 244, score: 3108,
+      timeMs: 161600,
       efficiency: 244 / 262,
-      gemHaul: 5 / 7
-    };
-    finish(s);
-    LumenMaze.showVictoryCard(s.victory);
-    stagePopups([]);
-    return s;
+      gemRatio: 5 / 7,
+      bonus: 2102
+    });
+    api.drawNow();
   }
 
   var SCENES = {
-    hero: setupHero,
-    frost: setupFrost,
-    abyss: setupAbyss,
-    victory: setupVictory
+    hero: heroScene, '01': heroScene,
+    frost: frostScene, '02': frostScene,
+    abyss: abyssScene, '03': abyssScene,
+    victory: victoryScene, '04': victoryScene
   };
 
-  function initDemo() {
-    var params = new URLSearchParams(global.location.search);
-    var name = params.get('demo') || params.get('shot');
-    if (!name || !SCENES[name]) return;
-    SCENES[name]();
-    global.setInterval(refreshPopups, 600);
-    document.title = 'LUMEN MAZE — demo: ' + name;
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initDemo);
-  } else {
-    initDemo();
-  }
-
-  global.LumenDemo = { SCENES: SCENES, initDemo: initDemo };
-})(typeof window !== 'undefined' ? window : globalThis);
+  window.DemoScenes = {
+    apply: function (name, api) {
+      var fn = SCENES[String(name || '').toLowerCase()];
+      if (fn) fn(api);
+      return !!fn;
+    },
+    names: ['hero', 'frost', 'abyss', 'victory']
+  };
+})();

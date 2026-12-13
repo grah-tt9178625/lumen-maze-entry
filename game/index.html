@@ -1,182 +1,175 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>LUMEN MAZE — 4 Biomes, 4 Levels, Traps, Sentries, Flares, Medals &amp; One Golden Key</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+
 <header class="topbar">
   <div class="brand">
     <h1>LUMEN MAZE</h1>
-    <p class="subtitle">4 Biomes · 4 Levels · Traps, Sentries, Flares, Medals &amp; One Golden Key</p>
+    <p>4 Biomes · 4 Levels · Traps, Sentries, Flares, Medals &amp; One Golden Key</p>
   </div>
-  <div class="hud-chips" role="status" aria-label="Run status">
-    <div class="chip"><span class="chip-label">LEVEL</span><span class="chip-value" id="hudLevel">1/4</span></div>
-    <div class="chip"><span class="chip-label">TIME</span><span class="chip-value" id="hudTime">0:00.0</span></div>
-    <div class="chip"><span class="chip-label">MOVES</span><span class="chip-value" id="hudMoves">0 / 0</span></div>
-    <div class="chip"><span class="chip-label">SCORE</span><span class="chip-value" id="hudScore">0</span></div>
-    <div class="chip"><span class="chip-label">HEARTS</span><span class="chip-value" id="hudHearts">❤️❤️❤️</span></div>
-    <div class="chip"><span class="chip-label">GEMS</span><span class="chip-value" id="hudGems">0/7</span></div>
-    <div class="chip"><span class="chip-label">FLARE</span><span class="chip-value" id="hudFlare">×3</span></div>
-    <div class="chip key-chip"><span class="chip-label">KEY</span><span class="chip-value" id="hudKey">LOCKED</span></div>
+  <div class="hud-chips" aria-label="Run status">
+    <span class="chip" id="chip-level">LEVEL 1/4</span>
+    <span class="chip" id="chip-time">TIME 0:00.0</span>
+    <span class="chip" id="chip-moves">MOVES 0/100</span>
+    <span class="chip score" id="chip-score">SCORE 0</span>
+    <span class="chip hearts" id="chip-hearts">HEARTS ♥♥♥ ×3</span>
+    <span class="chip" id="chip-gems">GEMS 0/5</span>
+    <span class="chip flare" id="chip-flare">FLARE ×3</span>
+    <span class="chip key" id="chip-key">KEY LOCKED</span>
   </div>
 </header>
 
 <main class="layout">
+
+  <!-- Left: descent select + actions -->
   <aside class="col-left">
-    <h2>Descent</h2>
+    <h2 class="panel-title">Descent</h2>
     <div class="biome-list">
-      <button type="button" class="biome-btn active" data-level="0">
+      <button class="biome-btn biome-ember" data-level="0">
         <span class="biome-name">Ember Crypt</span>
-        <span class="biome-sub">Level 1 · torches &amp; embers</span>
+        <span class="biome-meta">L1 · Torches &amp; Embers · 21×15</span>
       </button>
-      <button type="button" class="biome-btn" data-level="1">
+      <button class="biome-btn biome-frost" data-level="1">
         <span class="biome-name">Frost Vault</span>
-        <span class="biome-sub">Level 2 · ice &amp; aurora</span>
+        <span class="biome-meta">L2 · Ice &amp; Aurora · 27×19</span>
       </button>
-      <button type="button" class="biome-btn" data-level="2">
+      <button class="biome-btn biome-verdant" data-level="2">
         <span class="biome-name">Verdant Ruin</span>
-        <span class="biome-sub">Level 3 · moss &amp; fireflies</span>
+        <span class="biome-meta">L3 · Moss &amp; Fireflies · 33×23</span>
       </button>
-      <button type="button" class="biome-btn" data-level="3">
+      <button class="biome-btn biome-abyss" data-level="3">
         <span class="biome-name">Abyssal Void</span>
-        <span class="biome-sub">Level 4 · stars &amp; void</span>
+        <span class="biome-meta">L4 · Stars &amp; Void · 43×31</span>
       </button>
     </div>
 
     <div class="action-list">
-      <button type="button" id="btnNew" class="action-btn primary">New Maze</button>
-      <button type="button" id="btnFlare" class="action-btn">Flare ×3 (Space)</button>
-      <button type="button" id="btnHint" class="action-btn">Hint (H)</button>
-      <button type="button" id="btnFog" class="action-btn">Fog: On (F)</button>
-      <button type="button" id="btnPause" class="action-btn">Pause (P)</button>
-      <button type="button" id="btnSound" class="action-btn">Sound: On (M)</button>
-      <button type="button" id="btnSettings" class="action-btn">Settings</button>
+      <button class="action-btn primary" id="btn-new">New Maze</button>
+      <button class="action-btn flare-btn" id="btn-flare">Flare <span id="flare-count">×3</span> (Space)</button>
+      <button class="action-btn" id="btn-hint">Hint (H)</button>
+      <button class="action-btn" id="btn-fog">Fog (F)</button>
+      <button class="action-btn" id="btn-pause">Pause (P)</button>
+      <button class="action-btn" id="btn-sound">Sound (M)</button>
+      <button class="action-btn" id="btn-settings">Settings</button>
     </div>
 
-    <div id="settingsDrawer" class="settings-drawer hidden">
+    <div class="settings-drawer" id="settings-drawer">
       <label class="setting-row">
         <span>Difficulty</span>
-        <select id="selDifficulty">
-          <option value="easy">Easy</option>
+        <select id="sel-difficulty">
+          <option value="easy">Easy — slower sentries</option>
           <option value="normal" selected>Normal</option>
-          <option value="hard">Hard</option>
+          <option value="hard">Hard — relentless sentries</option>
         </select>
       </label>
       <label class="setting-row">
         <span>Maze Generator</span>
-        <select id="selGenerator">
-          <option value="auto" selected>Per-level default</option>
-          <option value="backtracker">Recursive Backtracker</option>
-          <option value="prims">Prim's Algorithm</option>
-          <option value="braid">Braid (Loops)</option>
+        <select id="sel-generator">
+          <option value="backtracker" selected>Recursive Backtracker</option>
+          <option value="prims">Prim's</option>
+          <option value="braid">Braid (loops)</option>
         </select>
       </label>
-      <div class="howto">
+      <button class="action-btn small" id="btn-daily">Use Daily Seed</button>
+      <div class="how-to">
         <h3>How to escape</h3>
-        <p>Find the beaming <strong>Golden Key</strong>, then reach the <strong>EXIT PORTAL</strong>. The portal stays locked until the key is held. Gems score +150 (grand gems +300); beat par for time and route bonuses and a gold medal.</p>
-        <p>Sentries chase what their red vision cones catch, spikes cycle on a timer, and teleporter pads fling you across the maze. A flare (Space) floods the dark with light and freezes sentries for 2 s. You have 3 hearts — a catch or a spike costs one and returns you to the entrance.</p>
+        <p>Follow the key beam and claim the <strong>Golden Key</strong> — it unlocks the EXIT PORTAL. Gems add score, flares freeze sentries, and spike traps bite. Reach the portal with the key to clear the level and earn a medal.</p>
       </div>
     </div>
 
-    <p class="controls-line">Move ←↑↓→ / WASD · Flare Space · Hint H · Fog F</p>
-    <p class="controls-line dim">Click a corridor to walk there · Pause P · Sound M</p>
+    <p class="controls-line">Move: Arrows / WASD / tap / swipe<br>Space flare · H hint · F fog · P pause · M sound · N new maze</p>
   </aside>
 
+  <!-- Center: objective + maze -->
   <section class="col-center">
     <div class="objective-bar">
-      <span id="objectiveText">Objective: Find the Golden Key</span>
-      <span id="biomeTag" class="biome-tag">Ember Crypt</span>
-      <div class="objective-track"><div id="objectiveBar" class="objective-fill"></div></div>
+      <span class="objective-text" id="objective-text">Objective: Find the Golden Key</span>
+      <div class="objective-track"><div class="objective-fill" id="objective-fill"></div></div>
+      <span class="biome-tag" id="biome-tag">Ember Crypt</span>
     </div>
-
     <div class="canvas-wrap">
-      <canvas id="gameCanvas" width="920" height="640"></canvas>
-
-      <div id="pauseBanner" class="pause-banner hidden">Paused — press P to resume</div>
-
-      <div id="victoryCard" class="card hidden" role="dialog" aria-label="Level complete">
-        <h2>Level Complete</h2>
-        <div class="vic-medal" id="vicMedal">🥇</div>
-        <p class="vic-medal-name" id="vicMedalName">Gold Medal</p>
-        <p class="vic-stars" id="vicStars">★★★</p>
-        <div class="vic-stats">
-          <div><span>Gems</span><strong id="vicGems">5/7</strong></div>
-          <div><span>Moves / Par</span><strong id="vicMoves">262/244</strong></div>
-          <div><span>Score</span><strong id="vicScore">3,108</strong></div>
-          <div><span>Time</span><strong id="vicTime">3:04.6</strong></div>
-        </div>
-        <div class="vic-bar-row">
-          <span>Route efficiency</span>
-          <div class="vic-track"><div id="vicEffBar" class="vic-fill eff"></div></div>
-          <strong id="vicEffText">93%</strong>
-        </div>
-        <div class="vic-bar-row">
-          <span>Gem haul</span>
-          <div class="vic-track"><div id="vicGemBar" class="vic-fill gem"></div></div>
-          <strong id="vicGemText">71%</strong>
-        </div>
-        <div class="card-actions">
-          <button type="button" id="btnNextLevel" class="action-btn primary">Next Level →</button>
-          <button type="button" id="btnReplay" class="action-btn">Replay</button>
-          <button type="button" id="btnCloseVictory" class="action-btn">View Maze</button>
-        </div>
-      </div>
-
-      <div id="defeatCard" class="card hidden" role="dialog" aria-label="Run over">
-        <h2>The Maze Claims Another Explorer</h2>
-        <p class="defeat-text">Three hearts spent. The lantern gutters out — but the descent can begin again.</p>
-        <div class="card-actions">
-          <button type="button" id="btnRetry" class="action-btn primary">Try Again</button>
-          <button type="button" id="btnDefeatMenu" class="action-btn">New Maze</button>
-        </div>
-      </div>
+      <canvas id="game-canvas" width="900" height="640"></canvas>
+      <div class="pause-banner" id="pause-banner">PAUSED — press P to resume</div>
     </div>
   </section>
 
+  <!-- Right: map + progress + records -->
   <aside class="col-right">
-    <h2>Explorer's Map</h2>
-    <canvas id="mapCanvas" width="264" height="200"></canvas>
-    <p class="map-stats"><strong>Explored <span id="exploredPct">0%</span></strong> · <span id="parText">Par 0 steps</span></p>
-    <p class="daily-row">Daily Seed <strong id="dailySeed">#000000</strong>
-      <button type="button" id="btnDaily" class="mini-btn">Play Daily</button>
-    </p>
+    <section class="panel map-panel">
+      <h2 class="panel-title">Explorer's Map</h2>
+      <canvas id="minimap-canvas" width="248" height="160"></canvas>
+      <div class="map-stats">
+        <span>Explored <strong id="explored-pct">0%</strong></span>
+        <span>Par <strong id="par-value">100</strong></span>
+      </div>
+      <div class="seed-line">Daily Seed <code id="daily-seed">DAILY</code></div>
+    </section>
 
-    <h3>Run Progress</h3>
-    <ul class="checklist">
-      <li id="checkKey"><span class="check-mark">○</span><span class="check-label">Golden Key found</span></li>
-      <li id="checkGems"><span class="check-mark">○</span><span class="check-label">Gems collected 0/7</span></li>
-      <li id="checkPortal"><span class="check-mark">○</span><span class="check-label">Portal unlocked</span></li>
-      <li id="checkEscaped"><span class="check-mark">○</span><span class="check-label">Escaped the level</span></li>
-    </ul>
+    <section class="panel">
+      <h2 class="panel-title">Run Progress</h2>
+      <ul class="checklist" id="run-progress"></ul>
+    </section>
 
-    <h3>Level Records</h3>
-    <table class="records">
-      <thead><tr><th>Biome</th><th>Best</th><th>Medal</th></tr></thead>
-      <tbody id="recordsBody"></tbody>
-    </table>
+    <section class="panel">
+      <h2 class="panel-title">Level Records</h2>
+      <ul class="records" id="level-records"></ul>
+    </section>
 
-    <h3>Threats in this maze</h3>
-    <ul class="threats">
-      <li>Sentries patrolling: <strong id="threatSentries">0</strong></li>
-      <li>Spike traps armed: <strong id="threatTraps">0</strong></li>
-      <li>Teleporter pairs: <strong id="threatTeleporters">0</strong></li>
-    </ul>
+    <section class="panel">
+      <h2 class="panel-title">Threats</h2>
+      <ul class="threats" id="threats-list"></ul>
+    </section>
 
-    <div class="tip-box">
-      <strong>Tip:</strong> Space = Flare (sentries freeze 2 s). H lights the path.
-    </div>
+    <section class="panel tip-box">
+      <h2 class="panel-title">Explorer's Tip</h2>
+      <p id="tip-text">The key beam pierces the fog. Press Space for a flare when a red cone finds you.</p>
+    </section>
   </aside>
 </main>
 
-<footer class="footer">LUMEN MAZE — a lantern-lit descent through four biomes. Zero dependencies; plays offline from this page.</footer>
+<div class="toast" id="toast" role="status"></div>
+
+<!-- Victory / defeat card -->
+<div class="victory-overlay" id="victory-overlay">
+  <div class="victory-card">
+    <div class="vic-medal medal-gold" id="vic-medal">🥇</div>
+    <h2 id="vic-title">Level Complete!</h2>
+    <div class="vic-medal-label" id="vic-medal-label">Gold Medal</div>
+    <div class="vic-stars" id="vic-stars">★★★</div>
+    <div class="vic-stats">
+      <div><span>Gems</span><strong id="vic-gems">5/7</strong></div>
+      <div><span>Moves / Par</span><strong id="vic-moves">262/244</strong></div>
+      <div><span>Score</span><strong id="vic-score">3,108</strong></div>
+      <div><span>Time</span><strong id="vic-time">2:41.6</strong></div>
+    </div>
+    <div class="vic-bonus" id="vic-bonus"></div>
+    <div class="vic-bar-row">
+      <span>Route efficiency</span>
+      <div class="vic-bar"><div class="vic-bar-fill route" id="bar-route-fill"></div></div>
+      <strong id="bar-route-val">93%</strong>
+    </div>
+    <div class="vic-bar-row">
+      <span>Gem haul</span>
+      <div class="vic-bar"><div class="vic-bar-fill gems" id="bar-gems-fill"></div></div>
+      <strong id="bar-gems-val">71%</strong>
+    </div>
+    <div class="vic-actions">
+      <button class="action-btn primary" id="btn-next">Next Level →</button>
+      <button class="action-btn" id="btn-replay">New Maze</button>
+    </div>
+  </div>
+</div>
 
 <script src="maze-generators.js"></script>
 <script src="maze-audio.js"></script>
 <script src="maze-render.js"></script>
-<script src="maze-game.js"></script>
 <script src="demo-scenes.js"></script>
+<script src="maze-game.js"></script>
 </body>
 </html>
